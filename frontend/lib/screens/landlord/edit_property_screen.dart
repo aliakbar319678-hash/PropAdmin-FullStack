@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -90,7 +89,7 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
 
         _selectedAmenities.addAll(_property.amenities.map((a) => a.toLowerCase()));
 
-        final meta = _property.metadata ?? {};
+        final meta = _property.metadata;
         if (['house', 'loft', 'studio'].contains(_selectedType)) {
           _houseBedsCtrl.text = meta['bedrooms']?.toString() ?? '';
           _houseBathsCtrl.text = meta['bathrooms']?.toString() ?? '';
