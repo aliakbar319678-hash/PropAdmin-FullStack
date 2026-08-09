@@ -209,10 +209,10 @@ import path from 'path';
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 app.use(requestLogger);
 
-// Rate limiting
+// Rate limiting - TEMPORARILY INCREASED TO 100000 (Backend team needs to implement WebSockets instead)
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 100000, // Increased from 100 to avoid 429 Too Many Requests
   standardHeaders: true,
   legacyHeaders: false,
 });

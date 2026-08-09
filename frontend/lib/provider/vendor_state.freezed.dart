@@ -1405,7 +1405,7 @@ return $default(_that.profile,_that.activeJobs,_that.availableJobs,_that.bids,_t
 
 
 class _VendorState implements VendorState {
-  const _VendorState({this.profile = const VendorProfile(), final  List<VendorWorkOrder> activeJobs = const [], final  List<VendorWorkOrder> availableJobs = const [], final  List<VendorBid> bids = const [], final  List<VendorPayment> payments = const [], this.earnings = 8540.0, this.pendingPayments = 1348.0, this.completedPayments = 7208.0, this.rating = 4.8, this.jobsCount = 248, this.onTimeRate = 96.0, this.responseTime = "18 Mins", this.checkedIn = false, this.checkedInJobId, this.elapsedSeconds = 0, this.isLoading = false}): _activeJobs = activeJobs,_availableJobs = availableJobs,_bids = bids,_payments = payments;
+  const _VendorState({this.profile = const VendorProfile(), final  List<VendorWorkOrder> activeJobs = const [], final  List<VendorWorkOrder> availableJobs = const [], final  List<VendorBid> bids = const [], final  List<VendorPayment> payments = const [], this.earnings = 0.0, this.pendingPayments = 0.0, this.completedPayments = 0.0, this.rating = 0.0, this.jobsCount = 0, this.onTimeRate = 0.0, this.responseTime = '', this.checkedIn = false, this.checkedInJobId, this.elapsedSeconds = 0, this.isLoading = false}): _activeJobs = activeJobs,_availableJobs = availableJobs,_bids = bids,_payments = payments;
   
 
 @override@JsonKey() final  VendorProfile profile;

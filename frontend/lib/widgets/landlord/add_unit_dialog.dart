@@ -161,6 +161,7 @@ class _AddUnitDialogState extends State<AddUnitDialog> {
                         _fieldLabel('Bedrooms'),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<int>(
+                          isExpanded: true,
                           initialValue: _bedrooms,
                           decoration: InputDecoration(
                             fillColor: AppColors.inputBg,
@@ -181,6 +182,7 @@ class _AddUnitDialogState extends State<AddUnitDialog> {
                         _fieldLabel('Bathrooms'),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<double>(
+                          isExpanded: true,
                           initialValue: _bathrooms,
                           decoration: InputDecoration(
                             fillColor: AppColors.inputBg,

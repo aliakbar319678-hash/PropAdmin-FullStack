@@ -147,6 +147,31 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
           try { revisionHist = jsonDecode(m['revision_history']) as List; } catch (_) {}
         }
 
+        // Extract the latest rejection reason from rejection_history JSONB array
+        // The admin reject endpoint stores: [{ reason, rejected_at }] in rejection_history
+        // Always prefer rejection_history over the flat rejection_reason field
+        String? rejectionReason;
+        final rawRejectionHistory = m['rejection_history'];
+        List<dynamic> rejectionHistory = [];
+        if (rawRejectionHistory is List) {
+          rejectionHistory = rawRejectionHistory;
+        } else if (rawRejectionHistory is String && rawRejectionHistory.isNotEmpty) {
+          try { rejectionHistory = jsonDecode(rawRejectionHistory) as List; } catch (_) {}
+        }
+        if (rejectionHistory.isNotEmpty) {
+          final latest = rejectionHistory.last;
+          if (latest is Map) {
+            rejectionReason = latest['reason']?.toString();
+          }
+        }
+        // Fall back to flat field if history has no useful reason
+        if (rejectionReason == null || rejectionReason.isEmpty || rejectionReason == 'No reason provided') {
+          final flat = m['rejection_reason']?.toString();
+          if (flat != null && flat.isNotEmpty && flat != 'No reason provided') {
+            rejectionReason = flat;
+          }
+        }
+
         return Property(
           id: m['id']?.toString() ?? '',
           name: m['name']?.toString() ?? 'Unnamed Property',
@@ -162,7 +187,7 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
           description: m['description']?.toString() ?? '',
           status: m['status']?.toString() ?? 'active',
           verificationStatus: _normaliseVerificationStatus(m['verification_status']?.toString() ?? 'pending'),
-          rejectionReason: m['rejection_reason']?.toString(),
+          rejectionReason: rejectionReason,
           resubmissionCount: (m['resubmission_count'] ?? 0) as int,
           isPermanentlyRejected: m['is_permanently_rejected'] == true || m['is_permanently_rejected'] == 'true',
           requestedDocuments: requestedDocs,
@@ -195,11 +220,74 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
       for (final p in properties) {
         if (p.id.isNotEmpty) {
           loadUnits(p.id, backgroundOnly: true).catchError((_) {}); // ignore individual errors
+
+          // For rejected/needs_revision properties, fetch full detail to get rejection_history
+          // if list API returned 'No reason provided' or empty reason
+          if ((p.verificationStatus == 'rejected' || p.verificationStatus == 'needs_revision' || p.verificationStatus == 'permanently_rejected')
+              && (p.rejectionReason == null || p.rejectionReason!.isEmpty || p.rejectionReason == 'No reason provided')) {
+            _fetchRejectionReasonForProperty(p.id).catchError((_) {});
+          }
         }
       }
     } catch (e) {
       debugPrint('[LandlordProvider] loadProperties error: $e');
       state = state.copyWith(isLoading: false);
+    }
+  }
+
+  // ── Fetch rejection reason from individual property detail ─────────────────
+  // Fetches the property detail and extracts the real rejection reason.
+  Future<void> _fetchRejectionReasonForProperty(String propertyId) async {
+    try {
+      final resp = await ApiClient().dio.get('${ApiConstants.properties}/$propertyId');
+      final data = resp.data['data'] as Map<String, dynamic>? ?? {};
+
+      // Always prefer rejection_history (most detailed)
+      String? reason;
+      final rawHistory = data['rejection_history'];
+      List<dynamic> history = [];
+      if (rawHistory is List) {
+        history = rawHistory;
+      } else if (rawHistory is String && rawHistory.isNotEmpty) {
+        try { history = jsonDecode(rawHistory) as List; } catch (_) {}
+      }
+      if (history.isNotEmpty) {
+        final latest = history.last;
+        if (latest is Map) reason = latest['reason']?.toString();
+      }
+
+      // Fall back to flat rejection_reason field
+      if (reason == null || reason.isEmpty || reason == 'No reason provided') {
+        final flat = data['rejection_reason']?.toString();
+        if (flat != null && flat.isNotEmpty && flat != 'No reason provided') {
+          reason = flat;
+        }
+      }
+
+      if (reason != null && reason.isNotEmpty) {
+        // Patch rejectionReason into state without a full reload
+        final updated = state.properties.map((p) {
+          if (p.id == propertyId) return p.copyWith(rejectionReason: reason);
+          return p;
+        }).toList();
+        state = state.copyWith(properties: updated);
+      }
+    } catch (_) {}
+  }
+
+  // ── Submit approved property edit for admin re-approval ────────────────────
+  // Edits the property then resets its verificationStatus to 'pending' so
+  // it goes back to admin for approval before going live again.
+  Future<void> submitPropertyEditForApproval(String propertyId, Map<String, dynamic> editData) async {
+    try {
+      // Step 1: Save the edits
+      await ApiClient().dio.put('${ApiConstants.properties}/$propertyId', data: editData);
+      // Step 2: Flag the property as pending re-review
+      await ApiClient().dio.post('${ApiConstants.properties}/$propertyId/resubmit');
+      await loadProperties();
+    } catch (e) {
+      debugPrint('[LandlordProvider] submitPropertyEditForApproval error: $e');
+      rethrow;
     }
   }
 

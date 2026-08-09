@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +32,16 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   final String _countryCode = 'US';
   final Set<String> _selectedAmenities = {};
   bool _isSubmitting = false;
+
+  final _houseBedsCtrl = TextEditingController();
+  final _houseBathsCtrl = TextEditingController();
+  final _houseSqftCtrl = TextEditingController();
+  final _houseYardCtrl = TextEditingController();
+  final _commercialSqftCtrl = TextEditingController();
+  final _commercialZoningCtrl = TextEditingController();
+  final _aptTotalUnitsCtrl = TextEditingController();
+  final _aptFloorCountCtrl = TextEditingController();
+  String _commercialCategory = 'Office';
 
   // Image picking
   Uint8List? _pickedImageBytes;
@@ -78,6 +89,23 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
         if (addressParts.length > 2) _stateCtrl.text = addressParts[2];
 
         _selectedAmenities.addAll(_property.amenities.map((a) => a.toLowerCase()));
+
+        final meta = _property.metadata ?? {};
+        if (['house', 'loft', 'studio'].contains(_selectedType)) {
+          _houseBedsCtrl.text = meta['bedrooms']?.toString() ?? '';
+          _houseBathsCtrl.text = meta['bathrooms']?.toString() ?? '';
+          _houseSqftCtrl.text = meta['square_feet']?.toString() ?? '';
+          _houseYardCtrl.text = meta['yard_parking']?.toString() ?? '';
+        } else if (_selectedType == 'commercial') {
+          _commercialSqftCtrl.text = meta['usable_sqft']?.toString() ?? '';
+          _commercialZoningCtrl.text = meta['zoning']?.toString() ?? '';
+          if (['Office', 'Retail', 'Industrial'].contains(meta['category'])) {
+            _commercialCategory = meta['category'];
+          }
+        } else if (_selectedType == 'apartment') {
+          _aptTotalUnitsCtrl.text = meta['total_units']?.toString() ?? '';
+          _aptFloorCountCtrl.text = meta['floor_count']?.toString() ?? '';
+        }
       }
       _initialized = true;
     }
@@ -92,6 +120,14 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
     _postalCtrl.dispose();
     _descCtrl.dispose();
     _priceCtrl.dispose();
+    _houseBedsCtrl.dispose();
+    _houseBathsCtrl.dispose();
+    _houseSqftCtrl.dispose();
+    _houseYardCtrl.dispose();
+    _commercialSqftCtrl.dispose();
+    _commercialZoningCtrl.dispose();
+    _aptTotalUnitsCtrl.dispose();
+    _aptFloorCountCtrl.dispose();
     super.dispose();
   }
 
@@ -131,10 +167,70 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
 
   Future<void> _submitEdit() async {
     if (!_formKey.currentState!.validate()) return;
+
+    final isApproved = _property.verificationStatus == 'approved';
+
+    // If the property is live (approved), warn the landlord it needs re-approval
+    if (isApproved) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(
+            children: [
+              Icon(Icons.admin_panel_settings_rounded, color: Colors.orange, size: 22),
+              SizedBox(width: 8),
+              Text('Admin Approval Required', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            ],
+          ),
+          content: const Text(
+            'This property is currently LIVE and visible to tenants.\n\nEditing it will take it OFFLINE until an admin re-approves your changes.\n\nDo you want to continue?',
+            style: TextStyle(fontSize: 14, height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Yes, Submit for Re-Approval', style: TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
       final notifier = ref.read(landlordProvider.notifier);
+
+      Map<String, dynamic> metadata = {};
+      if (['house', 'loft', 'studio'].contains(_selectedType)) {
+        metadata = {
+          'bedrooms': int.tryParse(_houseBedsCtrl.text.trim()) ?? 0,
+          'bathrooms': int.tryParse(_houseBathsCtrl.text.trim()) ?? 0,
+          'square_feet': int.tryParse(_houseSqftCtrl.text.trim()) ?? 0,
+          'yard_parking': _houseYardCtrl.text.trim(),
+        };
+      } else if (_selectedType == 'commercial') {
+        metadata = {
+          'category': _commercialCategory,
+          'usable_sqft': int.tryParse(_commercialSqftCtrl.text.trim()) ?? 0,
+          'zoning': _commercialZoningCtrl.text.trim(),
+        };
+      } else if (_selectedType == 'apartment') {
+        metadata = {
+          'total_units': int.tryParse(_aptTotalUnitsCtrl.text.trim()) ?? 0,
+          'floor_count': int.tryParse(_aptFloorCountCtrl.text.trim()) ?? 0,
+        };
+      }
 
       final payload = <String, dynamic>{
         'name': _nameCtrl.text.trim(),
@@ -147,9 +243,16 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
         'description': _descCtrl.text.trim(),
         'amenities': _selectedAmenities.toList(),
         if (_priceCtrl.text.trim().isNotEmpty) 'price': double.tryParse(_priceCtrl.text.trim()) ?? 0.0,
+        if (metadata.isNotEmpty) 'metadata': metadata,
       };
 
-      await notifier.updateProperty(_property.id, payload);
+      if (isApproved) {
+        // Approved property: edit + send back to admin for re-approval
+        await notifier.submitPropertyEditForApproval(_property.id, payload);
+      } else {
+        // Non-approved property: just update directly
+        await notifier.updateProperty(_property.id, payload);
+      }
 
       // Upload image if a new image was picked
       if (_pickedImageBytes != null && _pickedFileName != null) {
@@ -157,9 +260,12 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Property updated successfully! ?'),
-          backgroundColor: Color(0xFF27AE60),
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(isApproved
+              ? '✅ Changes submitted! Awaiting admin approval before going live again.'
+              : '✅ Property updated successfully!'),
+          backgroundColor: isApproved ? Colors.orange : const Color(0xFF27AE60),
+          duration: const Duration(seconds: 3),
         ));
         Navigator.pop(context);
       }
@@ -399,6 +505,71 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
               ),
 
               const SizedBox(height: 16),
+
+              // Dynamic Fields based on property type
+              if (['house', 'loft', 'studio'].contains(_selectedType))
+                _sectionCard(
+                  title: '$_selectedType Details',
+                  icon: Icons.home_rounded,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Bedrooms'), _field('e.g. 3', _houseBedsCtrl, keyboardType: TextInputType.number, required: false, validator: (_) => null)])),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Bathrooms'), _field('e.g. 2', _houseBathsCtrl, keyboardType: TextInputType.number, required: false, validator: (_) => null)])),
+                      ],
+                    ),
+                    _label('Square Feet'),
+                    _field('e.g. 1500', _houseSqftCtrl, keyboardType: TextInputType.number, required: false, validator: (_) => null),
+                    _label('Yard / Parking Info'),
+                    _field('e.g. 2 car garage, fenced yard', _houseYardCtrl, required: false, validator: (_) => null),
+                  ],
+                )
+              else if (_selectedType == 'commercial')
+                _sectionCard(
+                  title: 'Commercial Details',
+                  icon: Icons.storefront_rounded,
+                  children: [
+                    _label('Category'),
+                    DropdownButtonFormField<String>(
+                      initialValue: _commercialCategory,
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: AppColors.white,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppColors.border)),
+                      ),
+                      items: const [
+                        DropdownMenuItem(value: 'Office', child: Text('Office')),
+                        DropdownMenuItem(value: 'Retail', child: Text('Retail')),
+                        DropdownMenuItem(value: 'Industrial', child: Text('Industrial')),
+                      ],
+                      onChanged: (v) => setState(() => _commercialCategory = v ?? 'Office'),
+                    ),
+                    _label('Usable Sq Ft'),
+                    _field('e.g. 3000', _commercialSqftCtrl, keyboardType: TextInputType.number, required: false, validator: (_) => null),
+                    _label('Zoning Code'),
+                    _field('e.g. C-1', _commercialZoningCtrl, required: false, validator: (_) => null),
+                  ],
+                )
+              else if (_selectedType == 'apartment')
+                _sectionCard(
+                  title: 'Apartment Building Details',
+                  icon: Icons.business_rounded,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Total Units'), _field('e.g. 12', _aptTotalUnitsCtrl, keyboardType: TextInputType.number, required: false, validator: (_) => null)])),
+                        const SizedBox(width: 12),
+                        Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_label('Floor Count'), _field('e.g. 3', _aptFloorCountCtrl, keyboardType: TextInputType.number, required: false, validator: (_) => null)])),
+                      ],
+                    ),
+                  ],
+                ),
+
+              if (['house', 'loft', 'studio', 'commercial', 'apartment'].contains(_selectedType))
+                const SizedBox(height: 16),
 
               // Amenities
               _sectionCard(

@@ -18,7 +18,7 @@ class _AccountStatusScreenState extends State<AccountStatusScreen>
     with SingleTickerProviderStateMixin {
   bool _isLoading = true;
   String _kycStatus = 'reviewing';
-  String _userRole = 'tenant';
+
   String? _rejectionReason;
   String _displayName = '';
   String _email = '';
@@ -37,8 +37,8 @@ class _AccountStatusScreenState extends State<AccountStatusScreen>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
     _loadStatus();
-    // Fast polling (every 4 seconds) to detect admin approval/rejection instantly
-    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+    // Fast polling (every 15 seconds) to detect admin approval/rejection instantly without hitting rate limit
+    _pollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _loadStatus(silent: true);
     });
   }
@@ -59,20 +59,9 @@ class _AccountStatusScreenState extends State<AccountStatusScreen>
         final status = data['kyc_status'] ?? 'reviewing';
         final prevStatus = _kycStatus;
 
-        // Determine user role for navigation decisions
-        String role = 'tenant';
-        final List roles = data['roles'] ?? [];
-        if (roles.isNotEmpty) {
-          final primaryRoleObj = roles.firstWhere(
-            (r) => r['is_primary'] == true,
-            orElse: () => roles.first,
-          );
-          role = primaryRoleObj['role'] ?? 'tenant';
-        }
-
         setState(() {
           _kycStatus = status;
-          _userRole = role;
+
           _rejectionReason = data['rejection_reason'];
           _displayName = data['display_name'] ?? data['email'] ?? 'User';
           _email = data['email'] ?? '';
@@ -93,16 +82,8 @@ class _AccountStatusScreenState extends State<AccountStatusScreen>
           _pollTimer?.cancel();
           await Future.delayed(const Duration(milliseconds: 1500));
           if (mounted) {
-            if (role == 'landlord' || role == 'property_manager') {
-              Navigator.pushNamedAndRemoveUntil(
-                  context, '/landlord_home', (r) => false);
-            } else if (role == 'vendor') {
-              Navigator.pushNamedAndRemoveUntil(
-                  context, '/vendor_home', (r) => false);
-            } else {
-              Navigator.pushNamedAndRemoveUntil(
-                  context, '/home', (r) => false);
-            }
+            Navigator.pushNamedAndRemoveUntil(
+                context, '/verification_success', (r) => false);
           }
         }
       }
@@ -244,32 +225,19 @@ class _AccountStatusScreenState extends State<AccountStatusScreen>
                         // ── Action Buttons ───────────────────────────────
                         if (_kycStatus == 'rejected') ...[
                           _ActionButton(
-                            label: _userRole == 'vendor'
-                                ? 'Resubmit Application'
-                                : 'Resubmit Documents',
-                            icon: _userRole == 'vendor'
-                                ? Icons.business_center_rounded
-                                : Icons.upload_file_rounded,
+                            label: 'Resubmit Documents',
+                            icon: Icons.upload_file_rounded,
                             color: AppColors.primary,
                             onTap: () {
-                              if (_userRole == 'vendor') {
-                                // Vendor goes back to their onboarding form
-                                Navigator.pushReplacementNamed(
-                                  context,
-                                  '/vendor_onboarding',
-                                );
-                              } else {
-                                // Tenant / Landlord uploads KYC documents
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => TenantKycUploadScreen(
-                                      rejectionReason: _rejectionReason,
-                                      isResubmission: true,
-                                    ),
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => TenantKycUploadScreen(
+                                    rejectionReason: _rejectionReason,
+                                    isResubmission: true,
                                   ),
-                                ).then((_) => _loadStatus(silent: false));
-                              }
+                                ),
+                              ).then((_) => _loadStatus(silent: false));
                             },
                           ),
                           SizedBox(height: h * 0.015),

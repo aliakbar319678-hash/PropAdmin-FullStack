@@ -63,7 +63,7 @@ router.post('/properties/:id/approve', adminOrJwtAuth, async (req: AuthRequest, 
 
 router.post('/properties/:id/reject', adminOrJwtAuth, async (req: AuthRequest, res, next) => {
   try {
-    const reason = req.body.notes || 'No reason provided';
+    const reason = req.body.reason || req.body.notes || 'No reason provided';
     const entry = JSON.stringify([{ reason, rejected_at: new Date().toISOString() }]);
     await query(
       `UPDATE properties SET verification_status = 'rejected', status = 'inactive',

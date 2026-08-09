@@ -161,6 +161,23 @@ router.put('/:id', authenticate, requireRole('landlord', 'property_manager', 'ad
   } catch (e) { next(e); }
 });
 
+// Resubmit Property for Review
+router.post('/:id/resubmit', authenticate, requireRole('landlord', 'property_manager'), async (req: AuthRequest, res, next) => {
+  try {
+    const property = await PropertyService.getById(req.params.id);
+    if (property.landlord_id !== req.user!.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+    
+    // Set status back to pending for admin review
+    const { query } = require('../db');
+    await query("UPDATE properties SET verification_status = 'pending', status = 'pending_verification' WHERE id = $1", [req.params.id]);
+    await AuditService.logAction(req.user!.id, req.user!.roles?.[0], 'resubmitted_property', 'property', req.params.id, {}, req);
+    
+    res.json({ success: true, data: { status: 'pending' } });
+  } catch (e) { next(e); }
+});
+
 // Delete Property
 router.delete('/:id', authenticate, requireRole('landlord', 'property_manager', 'admin'), async (req: AuthRequest, res, next) => {
   try {

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -52,6 +52,8 @@ class _LandlordPropertyDetailsScreenState
         body: Center(child: Text('No property found')),
       );
     }
+    
+    final bool hasPendingEdit = property.amenities.any((a) => a.startsWith('PENDING_EDIT:'));
 
     final size = MediaQuery.of(context).size;
     final w = size.width;
@@ -116,24 +118,35 @@ class _LandlordPropertyDetailsScreenState
                             child: const Icon(Icons.more_vert_rounded, color: AppColors.textPrimary),
                           ),
                           onSelected: (v) async {
-                            if (v == 'delete') {
+                            final isLocked = property.verificationStatus == 'pending' || property.verificationStatus == 'resubmitted';
+                            if (v == 'edit') {
+                              if (isLocked) {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Awaiting admin approval. Cannot edit.'), backgroundColor: Colors.orange));
+                                return;
+                              }
+                              Navigator.pushNamed(context, '/landlord_edit_property', arguments: property);
+                            } else if (v == 'delete') {
                               final messenger = ScaffoldMessenger.of(context);
                               final navigator = Navigator.of(context);
                               _confirmDelete(context, notifier, property, messenger, navigator);
-                            } else if (v == 'edit') {
-                              Navigator.pushNamed(context, '/landlord_edit_property', arguments: property);
-                            } else if (v == 'admin_test') {
-                              _showAdminTestModal(context, notifier, property);
                             } else if (v == 'change_status') {
+                              if (property.verificationStatus != 'approved') {
+                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Property must be approved before you can set availability.'), backgroundColor: Colors.orange));
+                                return;
+                              }
                               _showChangeStatusModal(context, notifier, property);
                             }
                           },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_rounded, color: AppColors.primary, size: 18), SizedBox(width: 8), Text('Edit Property')])),
-                            PopupMenuItem(value: 'change_status', child: Row(children: [Icon(Icons.sync_rounded, color: AppColors.primary, size: 18), SizedBox(width: 8), Text('Change Status')])),
-                            PopupMenuItem(value: 'admin_test', child: Row(children: [Icon(Icons.admin_panel_settings_rounded, color: Colors.orange, size: 18), SizedBox(width: 8), Text('Admin Review (Test)', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold))])),
-                            PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_rounded, color: Colors.red, size: 18), SizedBox(width: 8), Text('Delete Property', style: TextStyle(color: Colors.red))])),
-                          ],
+                          itemBuilder: (_) {
+                            final isLocked = property.verificationStatus == 'pending' || property.verificationStatus == 'resubmitted';
+                            final notApproved = property.verificationStatus != 'approved';
+                            return [
+                              if (!hasPendingEdit)
+                                PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_rounded, color: isLocked ? Colors.grey : AppColors.primary, size: 18), SizedBox(width: 8), Text('Edit Property', style: TextStyle(color: isLocked ? Colors.grey : null))])),
+                              PopupMenuItem(value: 'change_status', child: Row(children: [Icon(Icons.sync_rounded, color: notApproved ? Colors.grey : AppColors.primary, size: 18), SizedBox(width: 8), Text('Change Status', style: TextStyle(color: notApproved ? Colors.grey : null))])),
+                              const PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_rounded, color: Colors.red, size: 18), SizedBox(width: 8), Text('Delete Property', style: TextStyle(color: Colors.red))])),
+                            ];
+                          },
                         ),
                       ],
                     ),
@@ -186,6 +199,14 @@ class _LandlordPropertyDetailsScreenState
                       ),
                       const SizedBox(width: 8),
                       _approvalChip(property.verificationStatus, w),
+                      if (hasPendingEdit) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                          decoration: BoxDecoration(color: Colors.orange.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
+                          child: Text('EDIT PENDING', style: TextStyle(fontSize: w * 0.025, fontWeight: FontWeight.w700, color: Colors.orange, letterSpacing: 0.5)),
+                        ),
+                      ],
                     ],
                   ),
 
@@ -276,10 +297,8 @@ class _LandlordPropertyDetailsScreenState
                             const SizedBox(height: 4),
                             Text('Resubmission #${property.resubmissionCount}', style: TextStyle(fontSize: w * 0.025, fontWeight: FontWeight.bold, color: AppColors.textSecondary)),
                           ],
-                          if (property.rejectionReason?.isNotEmpty ?? false) ...[
-                            const SizedBox(height: 8),
-                            Text('Reason: ${property.rejectionReason}', style: TextStyle(fontSize: w * 0.03, color: AppColors.textPrimary, height: 1.4)),
-                          ],
+                          const SizedBox(height: 8),
+                          Text('Reason: ${(property.rejectionReason?.isNotEmpty ?? false) ? property.rejectionReason : 'No specific reason provided by Admin'}', style: TextStyle(fontSize: w * 0.032, color: AppColors.error, height: 1.4, fontWeight: FontWeight.w600)),
                           if (property.requestedDocuments.isNotEmpty) ...[
                             const SizedBox(height: 8),
                             Text('Requested Fixes/Documents:', style: TextStyle(fontSize: w * 0.03, fontWeight: FontWeight.bold, color: AppColors.textPrimary)),
@@ -492,16 +511,24 @@ class _LandlordPropertyDetailsScreenState
                                             padding: EdgeInsets.zero,
                                             constraints: const BoxConstraints(),
                                             onSelected: (v) {
+                                              final isUnitLocked = property.verificationStatus == 'pending' || property.verificationStatus == 'resubmitted';
+                                              if (isUnitLocked) {
+                                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Locked until admin approval.'), backgroundColor: Colors.orange));
+                                                return;
+                                              }
                                               if (v == 'edit') {
                                                 _showEditUnitDialog(context, notifier, property, unit);
                                               } else if (v == 'delete') {
                                                 _confirmDeleteUnit(context, notifier, property, unit);
                                               }
                                             },
-                                            itemBuilder: (_) => const [
-                                              PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, color: AppColors.primary, size: 18), SizedBox(width: 8), Text('Edit Unit')])),
-                                              PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline_rounded, color: Colors.red, size: 18), SizedBox(width: 8), Text('Delete Unit', style: TextStyle(color: Colors.red))])),
-                                            ],
+                                            itemBuilder: (_) {
+                                              final isUnitLocked = property.verificationStatus == 'pending' || property.verificationStatus == 'resubmitted';
+                                              return [
+                                                PopupMenuItem(value: 'edit', child: Row(children: [Icon(Icons.edit_outlined, color: isUnitLocked ? Colors.grey : AppColors.primary, size: 18), SizedBox(width: 8), Text('Edit Unit', style: TextStyle(color: isUnitLocked ? Colors.grey : null))])),
+                                                PopupMenuItem(value: 'delete', child: Row(children: [Icon(Icons.delete_outline_rounded, color: isUnitLocked ? Colors.grey : Colors.red, size: 18), SizedBox(width: 8), Text('Delete Unit', style: TextStyle(color: isUnitLocked ? Colors.grey : Colors.red))])),
+                                              ];
+                                            },
                                           ),
                                         ],
                                       ),
@@ -514,13 +541,15 @@ class _LandlordPropertyDetailsScreenState
                   SizedBox(height: h * 0.035),
 
                   // ─── Amenities ─────────────────────────────────────────
-                  if (property.amenities.isNotEmpty) ...[
+                  if (property.amenities.where((a) => !a.startsWith('PENDING_EDIT:') && !a.startsWith('REJECT_REASON:')).isNotEmpty) ...[
                     Text('Amenities', style: TextStyle(fontSize: w * 0.042, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
                     SizedBox(height: h * 0.015),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
-                      children: property.amenities.map((a) => _buildAmenityChip(a, w)).toList(),
+                      children: property.amenities
+                          .where((a) => !a.startsWith('PENDING_EDIT:') && !a.startsWith('REJECT_REASON:'))
+                          .map((a) => _buildAmenityChip(a, w)).toList(),
                     ),
                     SizedBox(height: h * 0.02),
                   ],
@@ -961,119 +990,7 @@ class _LandlordPropertyDetailsScreenState
     );
   }
 
-  // ─── Admin Test Modal ───────────────────────────────────────────────────
-  void _showAdminTestModal(BuildContext context, LandlordNotifier notifier, Property property) {
-    final reasonCtrl = TextEditingController();
-    final docsCtrl = TextEditingController();
-    bool isLoading = false;
 
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSheetState) => Container(
-          padding: EdgeInsets.only(left: 20, right: 20, top: 24, bottom: MediaQuery.of(ctx).viewInsets.bottom + 24),
-          decoration: const BoxDecoration(color: AppColors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: AppColors.border, borderRadius: BorderRadius.circular(2)))),
-                const SizedBox(height: 20),
-                const Row(
-                  children: [
-                    Icon(Icons.admin_panel_settings_rounded, color: Colors.orange),
-                    SizedBox(width: 8),
-                    Text('Admin Review (Test)', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                const Text('Simulate admin actions for the approval workflow.', style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                const SizedBox(height: 24),
-
-                const Text('Rejection / Revision Reason', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                TextField(controller: reasonCtrl, decoration: _deco('e.g. Blurry images')),
-                const SizedBox(height: 14),
-
-                const Text('Requested Documents (JSON array)', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-                const SizedBox(height: 6),
-                TextField(controller: docsCtrl, decoration: _deco('e.g. ["Title Deed", "Utility Bill"]')),
-                const SizedBox(height: 24),
-
-                Row(
-                  children: [
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: isLoading ? null : () async {
-                          setSheetState(() => isLoading = true);
-                          try {
-                            await notifier.adminApproveProperty(property.id);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          } catch (e) {
-                            if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error));
-                          }
-                          if (ctx.mounted) setSheetState(() => isLoading = false);
-                        },
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                        child: const Text('Approve', style: TextStyle(color: Colors.white)),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: ElevatedButton(
-                        onPressed: isLoading ? null : () async {
-                          setSheetState(() => isLoading = true);
-                          try {
-                            List<String> parsedDocs = [];
-                            try {
-                              if (docsCtrl.text.isNotEmpty) {
-                                final decoded = jsonDecode(docsCtrl.text);
-                                if (decoded is List) {
-                                  parsedDocs = decoded.map((e) => e.toString()).toList();
-                                }
-                              }
-                            } catch (_) { }
-                            await notifier.adminRequestRevision(property.id, reasonCtrl.text, parsedDocs);
-                            if (ctx.mounted) Navigator.pop(ctx);
-                          } catch (e) {
-                            if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error));
-                          }
-                          if (ctx.mounted) setSheetState(() => isLoading = false);
-                        },
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-                        child: const Text('Req Revision', style: TextStyle(color: Colors.white)),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: isLoading ? null : () async {
-                      setSheetState(() => isLoading = true);
-                      try {
-                        await notifier.adminPermanentReject(property.id, reasonCtrl.text);
-                        if (ctx.mounted) Navigator.pop(ctx);
-                      } catch (e) {
-                        if (ctx.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error));
-                      }
-                      if (ctx.mounted) setSheetState(() => isLoading = false);
-                    },
-                    style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-                    child: const Text('Permanently Reject', style: TextStyle(color: Colors.white)),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
   void _showChangeStatusModal(BuildContext context, LandlordNotifier notifier, Property property) {
     final messenger = ScaffoldMessenger.of(context);
     showModalBottomSheet(

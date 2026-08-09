@@ -54,7 +54,7 @@ class ApiClient {
                   ),
                 );
                 final newToken =
-                    refreshResp.data['data']['accessToken'] as String;
+                    refreshResp.data['data']['token'] as String;
                 await saveToken(newToken);
 
                 // Retry the original request with new token

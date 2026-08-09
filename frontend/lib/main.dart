@@ -49,6 +49,7 @@ import 'package:tenant_and_landlord_application/screens/tenant/tenant_pay_rent_s
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_create_ticket_screen.dart';
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_lease_screen.dart';
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_saved_properties_screen.dart';
+import 'package:tenant_and_landlord_application/screens/tenant/tenant_browse_properties_screen.dart';
 
 // ── Theme ───────────────────────────────────────────
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
@@ -147,6 +148,7 @@ class TLApp extends StatelessWidget {
         '/tenant_create_ticket': (_) => const TenantCreateTicketScreen(),
         '/tenant_lease': (_) => const TenantLeaseScreen(),
         '/tenant_saved_properties': (_) => const TenantSavedPropertiesScreen(),
+        '/tenant_browse_properties': (_) => const TenantBrowsePropertiesScreen(),
 
         // ── Landlord Portal Routes ────────────────
         '/landlord_onboarding': (_) => const LandlordOnboardingScreen(),

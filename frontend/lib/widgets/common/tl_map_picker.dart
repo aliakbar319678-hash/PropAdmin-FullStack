@@ -3,6 +3,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:dio/dio.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 
 /// Returns a `Map<String, String>` with keys:
@@ -22,6 +23,7 @@ class _TLMapPickerState extends State<TLMapPicker> {
   Map<String, String>? _addressData; // structured address
   bool _isLoading = false;
   bool _isSearching = false;
+  List<Map<String, dynamic>> _suggestions = [];
 
   @override
   void initState() {
@@ -135,6 +137,8 @@ class _TLMapPickerState extends State<TLMapPicker> {
             'postal': postal,
             'country': country,
             'fullAddress': parts.join(', '),
+            'latitude': latLng.latitude.toString(),
+            'longitude': latLng.longitude.toString(),
           };
         });
       }
@@ -170,6 +174,34 @@ class _TLMapPickerState extends State<TLMapPicker> {
       }
     } finally {
       if (mounted) setState(() => _isSearching = false);
+    }
+  }
+
+  Future<void> _fetchSuggestions(String query) async {
+    if (query.trim().isEmpty) {
+      setState(() => _suggestions = []);
+      return;
+    }
+    try {
+      final res = await Dio().get(
+        'https://nominatim.openstreetmap.org/search',
+        queryParameters: {
+          'q': query,
+          'format': 'json',
+          'addressdetails': 1,
+          'limit': 5,
+        },
+      );
+      if (res.statusCode == 200) {
+        final List data = res.data;
+        if (mounted) {
+          setState(() {
+            _suggestions = List<Map<String, dynamic>>.from(data);
+          });
+        }
+      }
+    } catch (_) {
+      // Ignore errors for suggestions
     }
   }
 
@@ -240,49 +272,124 @@ class _TLMapPickerState extends State<TLMapPicker> {
             child: Material(
               elevation: 4,
               borderRadius: BorderRadius.circular(12),
-              child: TextField(
-                controller: _searchController,
-                onSubmitted: _searchAddress,
-                style: const TextStyle(
-                    fontSize: 14, color: AppColors.textPrimary),
-                decoration: InputDecoration(
-                  hintText: 'Search for an address...',
-                  hintStyle: const TextStyle(
-                      color: AppColors.textHint, fontSize: 14),
-                  prefixIcon: _isSearching
-                      ? const Padding(
-                          padding: EdgeInsets.all(12),
-                          child: SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2),
-                          ),
-                        )
-                      : const Icon(Icons.search_rounded,
-                          color: AppColors.primary),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear,
-                              color: AppColors.textHint, size: 18),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() {});
-                          },
-                        )
-                      : null,
-                  filled: true,
-                  fillColor: Colors.white,
-                  contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16, vertical: 14),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    borderSide: BorderSide.none,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: _searchController,
+                    onSubmitted: _searchAddress,
+                    style: const TextStyle(
+                        fontSize: 14, color: AppColors.textPrimary),
+                    decoration: InputDecoration(
+                      hintText: 'Search for an address...',
+                      hintStyle: const TextStyle(
+                          color: AppColors.textHint, fontSize: 14),
+                      prefixIcon: _isSearching
+                          ? const Padding(
+                              padding: EdgeInsets.all(12),
+                              child: SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2),
+                              ),
+                            )
+                          : const Icon(Icons.search_rounded,
+                              color: AppColors.primary),
+                      suffixIcon: _searchController.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear,
+                                  color: AppColors.textHint, size: 18),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() {
+                                  _suggestions = [];
+                                });
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: Colors.white,
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 14),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                    onChanged: _fetchSuggestions,
                   ),
-                ),
+                  if (_suggestions.isNotEmpty)
+                    Container(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(context).size.height * 0.3,
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        padding: EdgeInsets.zero,
+                        itemCount: _suggestions.length,
+                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final suggestion = _suggestions[index];
+                          return ListTile(
+                            leading: const Icon(Icons.location_on_outlined, color: AppColors.primary),
+                            title: Text(
+                              suggestion['display_name'] ?? 'Unknown location',
+                              style: const TextStyle(fontSize: 13),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            onTap: () {
+                              final lat = double.tryParse(suggestion['lat']?.toString() ?? '');
+                              final lon = double.tryParse(suggestion['lon']?.toString() ?? '');
+                              if (lat != null && lon != null) {
+                                _searchController.text = suggestion['display_name'] ?? '';
+                                setState(() {
+                                  _suggestions = [];
+                                  _selectedLocation = LatLng(lat, lon);
+                                  _addressData = null;
+                                });
+                                _mapController.move(LatLng(lat, lon), 15.0);
+                                _reverseGeocode(LatLng(lat, lon));
+                              }
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
+          
+          if (_suggestions.isNotEmpty)
+            Positioned(
+              top: 70,
+              left: 16,
+              right: 16,
+              child: Material(
+                elevation: 4,
+                borderRadius: BorderRadius.circular(12),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: _suggestions.length,
+                  separatorBuilder: (ctx, i) => const Divider(height: 1),
+                  itemBuilder: (ctx, i) {
+                    final sug = _suggestions[i];
+                    return ListTile(
+                      leading: const Icon(Icons.location_on_outlined, color: AppColors.primary),
+                      title: Text(sug['display_name'] ?? '', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13)),
+                      onTap: () {
+                        _searchController.text = sug['display_name'] ?? '';
+                        setState(() => _suggestions = []);
+                        _searchAddress(_searchController.text);
+                      },
+                    );
+                  },
+                ),
+              ),
+            ),
 
           // ── Current Location Button (inside map, above bottom card) ───
           Positioned(

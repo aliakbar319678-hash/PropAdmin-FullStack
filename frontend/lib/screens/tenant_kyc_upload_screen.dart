@@ -20,7 +20,7 @@ class TenantKycUploadScreen extends StatefulWidget {
 }
 
 class _TenantKycUploadScreenState extends State<TenantKycUploadScreen> {
-  static const int _maxFileSizeBytes = 5 * 1024 * 1024; // 5 MB
+  static const int _maxFileSizeBytes = 2 * 1024 * 1024; // 2 MB
   static const int _maxFileCount = 5;
 
   List<PlatformFile> _selectedFiles = [];
@@ -57,7 +57,7 @@ class _TenantKycUploadScreenState extends State<TenantKycUploadScreen> {
         final sizeBytes = file.size;
         if (sizeBytes > _maxFileSizeBytes) {
           _showError(
-              '"${file.name}" is too large (${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB). Max allowed size is 5 MB.');
+              '"${file.name}" is too large (${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB). Max allowed size is 2 MB.');
           continue;
         }
         newFiles.add(file);
@@ -173,7 +173,7 @@ class _TenantKycUploadScreenState extends State<TenantKycUploadScreen> {
           const SnackBar(
             content: Text('✅ Documents submitted successfully! Status updated to Under Review.'),
             backgroundColor: AppColors.success,
-            duration: Duration(seconds: 3),
+            duration: Duration(milliseconds: 1500),
           ),
         );
 

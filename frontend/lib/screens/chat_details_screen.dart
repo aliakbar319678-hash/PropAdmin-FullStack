@@ -1,49 +1,74 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tenant_and_landlord_application/provider/screens_provider.dart';
+import 'package:tenant_and_landlord_application/provider/screens_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
+import 'package:intl/intl.dart';
+import 'package:tenant_and_landlord_application/core/socket_service.dart';
 
-class _ChatMessage {
-  final String text;
-  final bool isMe;
-  final String time;
-  final bool isTyping;
-  const _ChatMessage({
-    required this.text,
-    required this.isMe,
-    required this.time,
-    this.isTyping = false,
-  });
-}
-
-class ChatDetailScreen extends ConsumerWidget {
+class ChatDetailScreen extends ConsumerStatefulWidget {
   const ChatDetailScreen({super.key});
 
-  static final _messages = [
-    const _ChatMessage(
-      text:
-          "Hello! I've received your inquiry regarding the AC unit in 4B. The technician is scheduled for tomorrow at 10:00 AM. Does that work for you?",
-      isMe: false,
-      time: '10:14 AM',
-    ),
-    const _ChatMessage(
-      text:
-          "That works perfectly! I will be home to let them in. Should I provide a temporary access code as well just in case?",
-      isMe: true,
-      time: '10:15 AM',
-    ),
-    const _ChatMessage(
-      text:
-          "A temporary code would be great, just as a backup. I'll make sure the building security knows to expect the HVAC team. Also, have you noticed any leaks or just the cooling issue?",
-      isMe: false,
-      time: '10:17 AM',
-    ),
-    const _ChatMessage(text: '', isMe: false, time: '', isTyping: true),
-  ];
+  @override
+  ConsumerState<ChatDetailScreen> createState() => _ChatDetailScreenState();
+}
+
+class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
+  final String _roomId = 'room_1'; // Hardcoded for now as it's not passed
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    // ignore: unused_local_variable
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(chatDetailProvider.notifier).loadMessages(_roomId);
+      _initSocket();
+    });
+  }
+
+  void _initSocket() async {
+    final socketService = SocketService();
+    await socketService.connect();
+    final socket = socketService.socket;
+    if (socket != null) {
+      socket.emit('join-room', {'roomId': _roomId});
+      
+      socket.on('new-message', (data) {
+        if (!mounted) return;
+        final m = data as Map<String, dynamic>;
+        final newMsg = ChatMessageItem(
+          id: m['id']?.toString() ?? DateTime.now().millisecondsSinceEpoch.toString(),
+          senderId: m['sender_id']?.toString() ?? '',
+          senderName: m['sender_name']?.toString() ?? 'User',
+          content: m['content']?.toString() ?? '',
+          createdAt: m['created_at']?.toString() ?? DateTime.now().toIso8601String(),
+          isMe: false, // It's from someone else if we receive it here
+          isRead: true, // Auto read when we are in the room
+        );
+        ref.read(chatDetailProvider.notifier).addMessage(newMsg);
+      });
+
+      socket.on('message-seen', (data) {
+        if (!mounted) return;
+        final messageId = data['message_id'];
+        if (messageId != null) {
+          ref.read(chatDetailProvider.notifier).markAsRead(messageId.toString());
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    final socket = SocketService().socket;
+    if (socket != null) {
+      socket.off('new-message');
+      socket.off('message-seen');
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final state = ref.watch(chatDetailProvider);
     final notif = ref.read(chatDetailProvider.notifier);
     final w = MediaQuery.of(context).size.width;
@@ -66,10 +91,13 @@ class ChatDetailScreen extends ConsumerWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(
-                        Icons.menu_rounded,
-                        size: w * 0.06,
-                        color: AppColors.textPrimary,
+                      GestureDetector(
+                        onTap: () => Navigator.pop(context),
+                        child: Icon(
+                          Icons.arrow_back_rounded,
+                          size: w * 0.06,
+                          color: AppColors.textPrimary,
+                        ),
                       ),
                       SizedBox(width: w * 0.03),
                       Row(
@@ -208,41 +236,50 @@ class ChatDetailScreen extends ConsumerWidget {
 
                     // Messages
                     Expanded(
-                      child: ListView.builder(
-                        padding: EdgeInsets.symmetric(horizontal: pad * 0.8),
-                        itemCount: _messages.length + 1,
-                        itemBuilder: (_, i) {
-                          if (i == 0) {
-                            return Center(
-                              child: Container(
-                                margin: EdgeInsets.symmetric(
-                                  vertical: h * 0.015,
-                                ),
-                                padding: EdgeInsets.symmetric(
-                                  horizontal: w * 0.04,
-                                  vertical: 5,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.inputBg,
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: Text(
-                                  'TODAY',
-                                  style: TextStyle(
-                                    fontSize: w * 0.028,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.textHint,
-                                    letterSpacing: 1,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }
-                          final msg = _messages[i - 1];
-                          if (msg.isTyping) return _TypingBubble(w: w, h: h);
-                          return _MessageBubble(msg: msg, w: w, h: h);
-                        },
-                      ),
+                      child: state.isLoading 
+                          ? const Center(child: CircularProgressIndicator()) 
+                          : ListView.builder(
+                              padding: EdgeInsets.symmetric(horizontal: pad * 0.8),
+                              itemCount: state.messages.length + 1,
+                              itemBuilder: (_, i) {
+                                if (i == 0) {
+                                  return Center(
+                                    child: Container(
+                                      margin: EdgeInsets.symmetric(
+                                        vertical: h * 0.015,
+                                      ),
+                                      padding: EdgeInsets.symmetric(
+                                        horizontal: w * 0.04,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.inputBg,
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        'TODAY',
+                                        style: TextStyle(
+                                          fontSize: w * 0.028,
+                                          fontWeight: FontWeight.w500,
+                                          color: AppColors.textHint,
+                                          letterSpacing: 1,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final msg = state.messages[i - 1];
+                                if (state.isTyping && i == state.messages.length) {
+                                  return Column(
+                                    children: [
+                                      _MessageBubble(msg: msg, w: w, h: h),
+                                      _TypingBubble(w: w, h: h),
+                                    ],
+                                  );
+                                }
+                                return _MessageBubble(msg: msg, w: w, h: h);
+                              },
+                            ),
                     ),
 
                     // Input bar
@@ -266,7 +303,7 @@ class ChatDetailScreen extends ConsumerWidget {
                           Container(
                             width: w * 0.1,
                             height: w * 0.1,
-                            decoration: BoxDecoration(
+                            decoration: const BoxDecoration(
                               color: AppColors.inputBg,
                               shape: BoxShape.circle,
                             ),
@@ -280,7 +317,7 @@ class ChatDetailScreen extends ConsumerWidget {
                           Container(
                             width: w * 0.1,
                             height: w * 0.1,
-                            decoration: BoxDecoration(
+                            decoration: const BoxDecoration(
                               color: AppColors.inputBg,
                               shape: BoxShape.circle,
                             ),
@@ -303,6 +340,7 @@ class ChatDetailScreen extends ConsumerWidget {
                               ),
                               child: TextField(
                                 onChanged: notif.updateMessage,
+                                controller: TextEditingController(text: state.typedMessage)..selection = TextSelection.fromPosition(TextPosition(offset: state.typedMessage.length)),
                                 style: TextStyle(
                                   fontSize: w * 0.036,
                                   color: AppColors.textPrimary,
@@ -324,7 +362,18 @@ class ChatDetailScreen extends ConsumerWidget {
                           ),
                           SizedBox(width: w * 0.025),
                           GestureDetector(
-                            onTap: () => notif.clearMessage(),
+                            onTap: () {
+                              if (state.typedMessage.trim().isNotEmpty) {
+                                notif.sendMessage(_roomId);
+                                final socket = SocketService().socket;
+                                if (socket != null) {
+                                  socket.emit('send-message', {
+                                    'roomId': _roomId,
+                                    'content': state.typedMessage.trim(),
+                                  });
+                                }
+                              }
+                            },
                             child: Container(
                               width: w * 0.12,
                               height: w * 0.12,
@@ -354,13 +403,21 @@ class ChatDetailScreen extends ConsumerWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  final _ChatMessage msg;
+  final ChatMessageItem msg;
   final double w;
   final double h;
   const _MessageBubble({required this.msg, required this.w, required this.h});
 
   @override
   Widget build(BuildContext context) {
+    String formattedTime = '';
+    try {
+      final localTime = DateTime.parse(msg.createdAt).toLocal();
+      formattedTime = DateFormat.jm().format(localTime);
+    } catch (_) {
+      formattedTime = msg.createdAt;
+    }
+
     return Padding(
       padding: EdgeInsets.only(bottom: h * 0.015),
       child: Row(
@@ -399,7 +456,7 @@ class _MessageBubble extends StatelessWidget {
                     ),
                   ),
                   child: Text(
-                    msg.text,
+                    msg.content,
                     style: TextStyle(
                       fontSize: w * 0.035,
                       color: msg.isMe ? AppColors.white : AppColors.textPrimary,
@@ -412,7 +469,7 @@ class _MessageBubble extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      msg.time,
+                      formattedTime,
                       style: TextStyle(
                         fontSize: w * 0.028,
                         color: AppColors.textHint,
@@ -423,7 +480,7 @@ class _MessageBubble extends StatelessWidget {
                       Icon(
                         Icons.done_all_rounded,
                         size: w * 0.035,
-                        color: AppColors.secondary,
+                        color: msg.isRead ? const Color(0xFF34B7F1) : AppColors.textHint, // WhatsApp blue if seen, grey if not
                       ),
                     ],
                   ],
@@ -462,9 +519,9 @@ class _TypingBubble extends StatelessWidget {
               horizontal: w * 0.05,
               vertical: h * 0.018,
             ),
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: AppColors.inputBg,
-              borderRadius: const BorderRadius.only(
+              borderRadius: BorderRadius.only(
                 topLeft: Radius.circular(18),
                 topRight: Radius.circular(18),
                 bottomRight: Radius.circular(18),
@@ -479,7 +536,7 @@ class _TypingBubble extends StatelessWidget {
                   width: w * 0.022,
                   height: w * 0.022,
                   margin: EdgeInsets.symmetric(horizontal: w * 0.008),
-                  decoration: BoxDecoration(
+                  decoration: const BoxDecoration(
                     color: AppColors.textHint,
                     shape: BoxShape.circle,
                   ),

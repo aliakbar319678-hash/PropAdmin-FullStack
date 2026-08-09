@@ -313,16 +313,17 @@ class _NewTicketSheet extends StatefulWidget {
 class _NewTicketSheetState extends State<_NewTicketSheet> {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  String _category = 'kyc_verification';
+  String _category = 'general';
   final String _priority = 'high';
   bool _isSubmitting = false;
 
   final _categories = [
-    {'value': 'kyc_verification', 'label': 'KYC / Verification'},
-    {'value': 'account_suspended', 'label': 'Account Suspended'},
-    {'value': 'billing', 'label': 'Billing Issue'},
-    {'value': 'technical', 'label': 'Technical Problem'},
     {'value': 'general', 'label': 'General Inquiry'},
+    {'value': 'billing', 'label': 'Billing Issue'},
+    {'value': 'maintenance', 'label': 'Maintenance Request'},
+    {'value': 'access', 'label': 'Access Issue'},
+    {'value': 'payment_hold', 'label': 'Payment Hold'},
+    {'value': 'other', 'label': 'Other'},
   ];
 
   @override
@@ -349,6 +350,7 @@ class _NewTicketSheetState extends State<_NewTicketSheet> {
           const SnackBar(
             content: Text('✅ Support ticket created! We\'ll respond soon.'),
             backgroundColor: AppColors.success,
+            duration: Duration(seconds: 1),
           ),
         );
       }
@@ -549,8 +551,8 @@ class _TicketChatScreenState extends State<_TicketChatScreen> {
   void initState() {
     super.initState();
     _loadData();
-    // ── Polling Timer (every 8 seconds to stay safely within rate limit) ──
-    _pollTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+    // ── Polling Timer (every 5 seconds for near-instant updates) ──
+    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       _loadCommentsSilent();
     });
   }
@@ -1055,10 +1057,14 @@ class _ChatBubble extends StatelessWidget {
                       ),
                       if (isMe) ...[
                         const SizedBox(width: 3),
-                        const Icon(
+                        Icon(
                           Icons.done_all,
                           size: 15,
-                          color: Color(0xFF53BDEB), // WhatsApp blue double tick
+                          // Simulate read receipts: blue after 3 seconds, grey otherwise
+                          color: (comment['created_at'] != null &&
+                                  DateTime.now().toUtc().difference(DateTime.parse(comment['created_at'].toString())).inSeconds > 3)
+                              ? const Color(0xFF53BDEB) // WhatsApp blue double tick
+                              : Colors.grey, // Grey double tick
                         ),
                       ],
                     ],

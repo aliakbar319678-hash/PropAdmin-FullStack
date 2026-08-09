@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_primary_button.dart';
+import 'package:tenant_and_landlord_application/widgets/common/tl_appbar.dart';
+import 'package:tenant_and_landlord_application/widgets/common/onboarding_progress_bar.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_map_picker.dart';
@@ -276,7 +278,7 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: AppColors.textPrimary)),
-              if (labelTrailing != null) labelTrailing,
+              labelTrailing ?? const SizedBox.shrink(),
             ],
           ),
           const SizedBox(height: 6),
@@ -661,32 +663,41 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
   // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
+    final w = MediaQuery.of(context).size.width;
+    final h = MediaQuery.of(context).size.height;
+    final pad = w * 0.05;
+    
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
-      appBar: AppBar(
-        backgroundColor: AppColors.white,
-        elevation: 0,
-        title: const Text(
-          'Landlord Onboarding',
-          style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.bold, fontSize: 16),
+      appBar: TLAppBar(
+        title: 'Landlord Onboarding', 
+        trailing: IconButton(
+          icon: const Icon(Icons.logout_rounded, color: AppColors.error),
+          tooltip: 'Logout',
+          onPressed: () async {
+            await ApiClient().clearToken();
+            if (context.mounted) {
+              Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
+            }
+          },
         ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout_rounded, color: AppColors.error),
-            tooltip: 'Logout',
-            onPressed: () async {
-              await ApiClient().clearToken();
-              if (context.mounted) {
-                Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
-              }
-            },
-          ),
-        ],
       ),
       body: SafeArea(
-        child: Stepper(
-          currentStep: _currentStep,
+        child: Column(
+          children: [
+            Container(
+              color: AppColors.white,
+              padding: EdgeInsets.fromLTRB(pad, h * 0.015, pad, h * 0.02),
+              child: OnboardingProgressBar(
+                stepLabel: 'ONBOARDING',
+                stepTitle: 'Step ${_currentStep + 1}/${_steps.length}',
+                progress: (_currentStep + 1) / _steps.length,
+                percentLabel: '${((_currentStep + 1) / _steps.length * 100).toInt()}% Complete',
+              ),
+            ),
+            Expanded(
+              child: Stepper(
+                currentStep: _currentStep,
           type: StepperType.vertical,
           onStepContinue: () {
             if (_currentStep == 0) {
@@ -734,6 +745,9 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
             );
           },
           steps: _steps,
+              ),
+            ),
+          ],
         ),
       ),
     );

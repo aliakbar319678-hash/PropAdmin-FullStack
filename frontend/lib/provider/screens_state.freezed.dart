@@ -827,7 +827,7 @@ as int,
 /// @nodoc
 mixin _$ChatMessageItem {
 
- String get id; String get senderId; String get senderName; String get content; String get createdAt; bool get isMe;
+ String get id; String get senderId; String get senderName; String get content; String get createdAt; bool get isMe; bool get isRead;
 /// Create a copy of ChatMessageItem
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -838,16 +838,16 @@ $ChatMessageItemCopyWith<ChatMessageItem> get copyWith => _$ChatMessageItemCopyW
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessageItem&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.content, content) || other.content == content)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.isMe, isMe) || other.isMe == isMe));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ChatMessageItem&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.content, content) || other.content == content)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.isMe, isMe) || other.isMe == isMe)&&(identical(other.isRead, isRead) || other.isRead == isRead));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,senderId,senderName,content,createdAt,isMe);
+int get hashCode => Object.hash(runtimeType,id,senderId,senderName,content,createdAt,isMe,isRead);
 
 @override
 String toString() {
-  return 'ChatMessageItem(id: $id, senderId: $senderId, senderName: $senderName, content: $content, createdAt: $createdAt, isMe: $isMe)';
+  return 'ChatMessageItem(id: $id, senderId: $senderId, senderName: $senderName, content: $content, createdAt: $createdAt, isMe: $isMe, isRead: $isRead)';
 }
 
 
@@ -858,7 +858,7 @@ abstract mixin class $ChatMessageItemCopyWith<$Res>  {
   factory $ChatMessageItemCopyWith(ChatMessageItem value, $Res Function(ChatMessageItem) _then) = _$ChatMessageItemCopyWithImpl;
 @useResult
 $Res call({
- String id, String senderId, String senderName, String content, String createdAt, bool isMe
+ String id, String senderId, String senderName, String content, String createdAt, bool isMe, bool isRead
 });
 
 
@@ -875,7 +875,7 @@ class _$ChatMessageItemCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessageItem
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? content = null,Object? createdAt = null,Object? isMe = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? content = null,Object? createdAt = null,Object? isMe = null,Object? isRead = null,}) {
   return _then(_self.copyWith(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,senderId: null == senderId ? _self.senderId : senderId // ignore: cast_nullable_to_non_nullable
@@ -883,6 +883,7 @@ as String,senderName: null == senderName ? _self.senderName : senderName // igno
 as String,content: null == content ? _self.content : content // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String,isMe: null == isMe ? _self.isMe : isMe // ignore: cast_nullable_to_non_nullable
+as bool,isRead: null == isRead ? _self.isRead : isRead // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }
@@ -968,10 +969,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String content,  String createdAt,  bool isMe)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String content,  String createdAt,  bool isMe,  bool isRead)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ChatMessageItem() when $default != null:
-return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.createdAt,_that.isMe);case _:
+return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.createdAt,_that.isMe,_that.isRead);case _:
   return orElse();
 
 }
@@ -989,10 +990,10 @@ return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.cre
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String content,  String createdAt,  bool isMe)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( String id,  String senderId,  String senderName,  String content,  String createdAt,  bool isMe,  bool isRead)  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessageItem():
-return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.createdAt,_that.isMe);case _:
+return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.createdAt,_that.isMe,_that.isRead);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1009,10 +1010,10 @@ return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.cre
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String senderId,  String senderName,  String content,  String createdAt,  bool isMe)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( String id,  String senderId,  String senderName,  String content,  String createdAt,  bool isMe,  bool isRead)?  $default,) {final _that = this;
 switch (_that) {
 case _ChatMessageItem() when $default != null:
-return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.createdAt,_that.isMe);case _:
+return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.createdAt,_that.isMe,_that.isRead);case _:
   return null;
 
 }
@@ -1024,7 +1025,7 @@ return $default(_that.id,_that.senderId,_that.senderName,_that.content,_that.cre
 
 
 class _ChatMessageItem implements ChatMessageItem {
-  const _ChatMessageItem({required this.id, required this.senderId, required this.senderName, required this.content, required this.createdAt, this.isMe = false});
+  const _ChatMessageItem({required this.id, required this.senderId, required this.senderName, required this.content, required this.createdAt, this.isMe = false, this.isRead = false});
   
 
 @override final  String id;
@@ -1033,6 +1034,7 @@ class _ChatMessageItem implements ChatMessageItem {
 @override final  String content;
 @override final  String createdAt;
 @override@JsonKey() final  bool isMe;
+@override@JsonKey() final  bool isRead;
 
 /// Create a copy of ChatMessageItem
 /// with the given fields replaced by the non-null parameter values.
@@ -1044,16 +1046,16 @@ _$ChatMessageItemCopyWith<_ChatMessageItem> get copyWith => __$ChatMessageItemCo
 
 @override
 bool operator ==(Object other) {
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessageItem&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.content, content) || other.content == content)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.isMe, isMe) || other.isMe == isMe));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is _ChatMessageItem&&(identical(other.id, id) || other.id == id)&&(identical(other.senderId, senderId) || other.senderId == senderId)&&(identical(other.senderName, senderName) || other.senderName == senderName)&&(identical(other.content, content) || other.content == content)&&(identical(other.createdAt, createdAt) || other.createdAt == createdAt)&&(identical(other.isMe, isMe) || other.isMe == isMe)&&(identical(other.isRead, isRead) || other.isRead == isRead));
 }
 
 
 @override
-int get hashCode => Object.hash(runtimeType,id,senderId,senderName,content,createdAt,isMe);
+int get hashCode => Object.hash(runtimeType,id,senderId,senderName,content,createdAt,isMe,isRead);
 
 @override
 String toString() {
-  return 'ChatMessageItem(id: $id, senderId: $senderId, senderName: $senderName, content: $content, createdAt: $createdAt, isMe: $isMe)';
+  return 'ChatMessageItem(id: $id, senderId: $senderId, senderName: $senderName, content: $content, createdAt: $createdAt, isMe: $isMe, isRead: $isRead)';
 }
 
 
@@ -1064,7 +1066,7 @@ abstract mixin class _$ChatMessageItemCopyWith<$Res> implements $ChatMessageItem
   factory _$ChatMessageItemCopyWith(_ChatMessageItem value, $Res Function(_ChatMessageItem) _then) = __$ChatMessageItemCopyWithImpl;
 @override @useResult
 $Res call({
- String id, String senderId, String senderName, String content, String createdAt, bool isMe
+ String id, String senderId, String senderName, String content, String createdAt, bool isMe, bool isRead
 });
 
 
@@ -1081,7 +1083,7 @@ class __$ChatMessageItemCopyWithImpl<$Res>
 
 /// Create a copy of ChatMessageItem
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? content = null,Object? createdAt = null,Object? isMe = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? id = null,Object? senderId = null,Object? senderName = null,Object? content = null,Object? createdAt = null,Object? isMe = null,Object? isRead = null,}) {
   return _then(_ChatMessageItem(
 id: null == id ? _self.id : id // ignore: cast_nullable_to_non_nullable
 as String,senderId: null == senderId ? _self.senderId : senderId // ignore: cast_nullable_to_non_nullable
@@ -1089,6 +1091,7 @@ as String,senderName: null == senderName ? _self.senderName : senderName // igno
 as String,content: null == content ? _self.content : content // ignore: cast_nullable_to_non_nullable
 as String,createdAt: null == createdAt ? _self.createdAt : createdAt // ignore: cast_nullable_to_non_nullable
 as String,isMe: null == isMe ? _self.isMe : isMe // ignore: cast_nullable_to_non_nullable
+as bool,isRead: null == isRead ? _self.isRead : isRead // ignore: cast_nullable_to_non_nullable
 as bool,
   ));
 }

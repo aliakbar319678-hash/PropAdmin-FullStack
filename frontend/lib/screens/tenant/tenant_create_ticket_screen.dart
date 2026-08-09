@@ -60,7 +60,10 @@ class _TenantCreateTicketScreenState extends State<TenantCreateTicketScreen> {
   void _submitTicket() {
     try {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ticket created successfully!')),
+        const SnackBar(
+          content: Text('Ticket created successfully!'),
+          duration: Duration(milliseconds: 1500),
+        ),
       );
       if (Navigator.canPop(context)) {
         Navigator.pop(context);

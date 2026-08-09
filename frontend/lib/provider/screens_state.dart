@@ -50,6 +50,7 @@ abstract class ChatMessageItem with _$ChatMessageItem {
     required String content,
     required String createdAt,
     @Default(false) bool isMe,
+    @Default(false) bool isRead,
   }) = _ChatMessageItem;
 }
 

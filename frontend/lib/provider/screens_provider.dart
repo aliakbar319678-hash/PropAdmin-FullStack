@@ -123,6 +123,7 @@ class ChatDetailNotifier extends StateNotifier<ChatDetailState> {
           content: m['content']?.toString() ?? '',
           createdAt: m['created_at']?.toString() ?? '',
           isMe: senderId == myId,
+          isRead: (m['is_read'] ?? false) as bool,
         );
       }).toList();
       state = state.copyWith(messages: messages, isLoading: false);
@@ -150,9 +151,23 @@ class ChatDetailNotifier extends StateNotifier<ChatDetailState> {
         content: text,
         createdAt: DateTime.now().toIso8601String(),
         isMe: true,
+        isRead: false,
       );
       state = state.copyWith(messages: [...state.messages, newMsg]);
     } catch (_) {}
+  }
+
+  void addMessage(ChatMessageItem msg) {
+    if (state.messages.any((m) => m.id == msg.id)) return;
+    state = state.copyWith(messages: [...state.messages, msg]);
+  }
+
+  void markAsRead(String messageId) {
+    final updated = state.messages.map((m) {
+      if (m.id == messageId) return m.copyWith(isRead: true);
+      return m;
+    }).toList();
+    state = state.copyWith(messages: updated);
   }
 }
 

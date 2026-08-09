@@ -6,7 +6,7 @@ import 'package:tenant_and_landlord_application/provider/landlord_provider.dart'
 import 'package:tenant_and_landlord_application/provider/landlord_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 
-import '../../../widgets/landlord/location_picker_dialog.dart';
+import '../../../widgets/common/tl_map_picker.dart';
 import '../../../utils/country_data.dart';
 
 class AddPropertyScreen extends ConsumerStatefulWidget {
@@ -166,16 +166,7 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
       }
 
       if (mounted) {
-        if (_selectedType != 'apartment') {
-          // Bypass add unit step for single-entity properties
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('Property created successfully! 🎉'),
-            backgroundColor: Color(0xFF27AE60),
-          ));
-          Navigator.pop(context);
-        } else {
-          setState(() => _currentStep = 1);
-        }
+        setState(() => _currentStep = 1);
       }
     } catch (e) {
       if (mounted) {
@@ -466,30 +457,33 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () async {
-                    final res = await LocationPickerDialog.show(
+                    final res = await Navigator.push<Map<String, String>>(
                       context,
-                      initialLat: _latitude ?? 31.5204,
-                      initialLng: _longitude ?? 74.3587,
+                      MaterialPageRoute(builder: (_) => const TLMapPicker()),
                     );
                     if (res != null) {
                       setState(() {
-                        _latitude = res.latitude;
-                        _longitude = res.longitude;
-                        if (res.addressLine1.isNotEmpty) {
-                          _addressCtrl.text = res.addressLine1;
+                        if (res['latitude'] != null) {
+                          _latitude = double.tryParse(res['latitude']!);
                         }
-                        if (res.city.isNotEmpty) {
-                          _cityCtrl.text = res.city;
+                        if (res['longitude'] != null) {
+                          _longitude = double.tryParse(res['longitude']!);
                         }
-                        if (res.stateProvince.isNotEmpty) {
-                          _stateCtrl.text = res.stateProvince;
+                        if (res['street'] != null && res['street']!.isNotEmpty) {
+                          _addressCtrl.text = res['street']!;
                         }
-                        if (res.zipCode.isNotEmpty) {
-                          _postalCtrl.text = res.zipCode;
+                        if (res['city'] != null && res['city']!.isNotEmpty) {
+                          _cityCtrl.text = res['city']!;
                         }
-                        if (res.country.isNotEmpty) {
-                          if (CountryData.countries.containsKey(res.country)) {
-                            _countryCode = res.country;
+                        if (res['state'] != null && res['state']!.isNotEmpty) {
+                          _stateCtrl.text = res['state']!;
+                        }
+                        if (res['postal'] != null && res['postal']!.isNotEmpty) {
+                          _postalCtrl.text = res['postal']!;
+                        }
+                        if (res['country'] != null && res['country']!.isNotEmpty) {
+                          if (CountryData.countries.containsKey(res['country'])) {
+                            _countryCode = res['country']!;
                           }
                         }
                       });

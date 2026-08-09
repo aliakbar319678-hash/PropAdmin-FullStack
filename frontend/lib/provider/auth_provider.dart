@@ -189,20 +189,22 @@ class RegisterNotifier extends StateNotifier<RegisterState> {
         final accessToken = data['token'] as String;
         final refreshToken = data['refreshToken'] as String?;
 
-        await ApiClient().saveToken(accessToken);
-        if (refreshToken != null && refreshToken.isNotEmpty) {
-          await ApiClient().saveRefreshToken(refreshToken);
-        }
-
         final userMap = data['user'] as Map<String, dynamic>? ?? {};
         final List<dynamic> roles = userMap['roles'] as List<dynamic>? ?? [];
         final String primaryRole =
             roles.isNotEmpty ? roles.first.toString().toLowerCase() : 'tenant';
         
         // Strict role check: If user selected a specific role, ensure they have it.
+        // We do this BEFORE saving the token, so we don't accidentally log them in!
         if (state.selectedRole.isNotEmpty && state.selectedRole.toLowerCase() != primaryRole) {
           state = state.copyWith(isLoading: false, errorMessage: 'You are registered as a ${primaryRole.toUpperCase()}. Please log in as a ${primaryRole.toUpperCase()}.');
           return false;
+        }
+
+        // Now that role check passed, save the tokens
+        await ApiClient().saveToken(accessToken);
+        if (refreshToken != null && refreshToken.isNotEmpty) {
+          await ApiClient().saveRefreshToken(refreshToken);
         }
 
         state = state.copyWith(selectedRole: primaryRole, isLoading: false);

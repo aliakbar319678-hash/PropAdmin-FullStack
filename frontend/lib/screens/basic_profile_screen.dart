@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_phone_input_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:tenant_and_landlord_application/widgets/common/tl_user_avatar.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_appbar.dart';
 import 'package:tenant_and_landlord_application/provider/basic_profile_provider.dart';
@@ -55,19 +54,7 @@ class BasicProfileScreen extends ConsumerWidget {
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
-      appBar: TLAppBar(
-        trailing: Row(
-          children: [
-            Icon(
-              Icons.filter_list_rounded,
-              size: w * 0.055,
-              color: AppColors.textPrimary,
-            ),
-            SizedBox(width: w * 0.03),
-            TLUserAvatar(radius: w * 0.045),
-          ],
-        ),
-      ),
+      appBar: const TLAppBar(),
       body: Column(
         children: [
           Container(
