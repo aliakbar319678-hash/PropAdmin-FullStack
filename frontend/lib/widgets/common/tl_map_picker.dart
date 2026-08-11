@@ -328,7 +328,7 @@ class _TLMapPickerState extends State<TLMapPicker> {
                         shrinkWrap: true,
                         padding: EdgeInsets.zero,
                         itemCount: _suggestions.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
+                        separatorBuilder: (context, index) => const Divider(height: 1),
                         itemBuilder: (context, index) {
                           final suggestion = _suggestions[index];
                           return ListTile(

@@ -8,6 +8,7 @@ import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 
 import '../../../widgets/common/tl_map_picker.dart';
 import '../../../utils/country_data.dart';
+import '../../../widgets/common/payment_bottom_sheet.dart';
 
 class AddPropertyScreen extends ConsumerStatefulWidget {
   const AddPropertyScreen({super.key});
@@ -166,7 +167,25 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
       }
 
       if (mounted) {
-        setState(() => _currentStep = 1);
+        PaymentBottomSheet.show(
+          context: context,
+          amount: 9.99,
+          title: 'Listing Fee',
+          subtitle: 'Pay a one-time listing fee to publish this property.',
+          type: 'listing',
+          propertyId: _createdPropertyId,
+          onSuccess: () {
+            if (mounted) setState(() => _currentStep = 1);
+          },
+          onCancel: () {
+            if (mounted) {
+              Navigator.pop(context); // Exit the add property flow
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Property saved as draft. Please pay listing fee to publish.')),
+              );
+            }
+          },
+        );
       }
     } catch (e) {
       if (mounted) {

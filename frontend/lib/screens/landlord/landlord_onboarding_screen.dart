@@ -21,7 +21,9 @@ class LandlordOnboardingScreen extends ConsumerStatefulWidget {
 class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScreen> {
   int _currentStep = 0;
   bool _isLoading = false;
+  bool _isFetchingUser = true; // true while fetching userId on init
   String? _userId;
+  String? _fetchError; // shows if userId fetch fails after retries
   int _currentServerStep = 1;
 
   // ── Step 1: Basic Info ───────────────────────────────────────────────────
@@ -61,32 +63,52 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
     _fetchUserId();
   }
 
-  // Fetches user ID and current onboarding step from the server
-  Future<void> _fetchUserId() async {
+  // Fetches user ID and current onboarding step from the server.
+  // Retries up to 3 times with a short delay to handle the race condition
+  // where the auth token is saved just before the screen is pushed.
+  Future<void> _fetchUserId({int attempt = 1}) async {
     try {
       final res = await ApiClient().dio.get(ApiConstants.me);
       if (res.statusCode == 200) {
         final data = res.data['data'];
         setState(() {
           _userId = data['id'];
-          // onboarding_step lives inside the nested 'profile' object returned by /auth/me
+          _fetchError = null;
+          _isFetchingUser = false;
+          // onboarding_step lives inside the nested 'profile' object
           final profile = data['profile'];
           if (profile != null && profile['onboarding_step'] != null) {
             _currentServerStep = (profile['onboarding_step'] as num).toInt();
           }
-          if (data['phone'] != null && data['phone'].toString().isNotEmpty) {
-            _existingPhone = data['phone'].toString();
-            _phoneController.text = _existingPhone!;
+          // Pre-fill phone from signup
+          final phone = data['phone']?.toString() ?? '';
+          if (phone.isNotEmpty) {
+            _existingPhone = phone;
+            _phoneController.text = phone;
           }
-          if (data['first_name'] != null && data['first_name'].toString().isNotEmpty) {
-            _firstNameController.text = data['first_name'].toString();
-          }
-          if (data['last_name'] != null && data['last_name'].toString().isNotEmpty) {
-            _lastNameController.text = data['last_name'].toString();
-          }
+          // Pre-fill name from signup (top-level first_name / last_name from /auth/me)
+          final firstName = data['first_name']?.toString() ?? '';
+          final lastName  = data['last_name']?.toString() ?? '';
+          if (firstName.isNotEmpty) _firstNameController.text = firstName;
+          if (lastName.isNotEmpty)  _lastNameController.text  = lastName;
         });
+      } else {
+        throw Exception('Unexpected status: ${res.statusCode}');
       }
-    } catch (_) {}
+    } catch (e) {
+      if (attempt < 3) {
+        // Retry after a short delay — token may not be persisted yet
+        await Future.delayed(Duration(milliseconds: 600 * attempt));
+        if (mounted) await _fetchUserId(attempt: attempt + 1);
+      } else {
+        if (mounted) {
+          setState(() {
+            _isFetchingUser = false;
+            _fetchError = 'Could not load your profile. Please check your connection and try again.';
+          });
+        }
+      }
+    }
   }
 
   // Always fetches a fresh onboarding_step from the server right before submitting
@@ -150,11 +172,21 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
 
   // ── Submit ────────────────────────────────────────────────────────────────
   Future<void> _submitAllSteps() async {
+    // Guard: re-fetch if still null (e.g. slow connection)
     if (_userId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not fetch user ID. Try again.')),
-      );
-      return;
+      setState(() => _isFetchingUser = true);
+      await _fetchUserId();
+      if (_userId == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Could not load your profile. Please log out and log back in.'),
+              backgroundColor: Colors.redAccent,
+            ),
+          );
+        }
+        return;
+      }
     }
 
     setState(() => _isLoading = true);
@@ -666,6 +698,68 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
     final w = MediaQuery.of(context).size.width;
     final h = MediaQuery.of(context).size.height;
     final pad = w * 0.05;
+
+    // Show full-screen loader while fetching user data on init
+    if (_isFetchingUser) {
+      return Scaffold(
+        backgroundColor: AppColors.scaffoldBg,
+        body: const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(height: 16),
+              Text('Loading your profile...', style: TextStyle(color: AppColors.textSecondary)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    // Show error + retry if profile fetch failed after 3 attempts
+    if (_fetchError != null) {
+      return Scaffold(
+        backgroundColor: AppColors.scaffoldBg,
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.wifi_off_rounded, size: 56, color: AppColors.textHint),
+                const SizedBox(height: 16),
+                Text(
+                  _fetchError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
+                ),
+                const SizedBox(height: 24),
+                TLPrimaryButton(
+                  label: 'Retry',
+                  onTap: () {
+                    setState(() {
+                      _isFetchingUser = true;
+                      _fetchError = null;
+                    });
+                    _fetchUserId();
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () async {
+                    await ApiClient().clearToken();
+                    if (context.mounted) {
+                      Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
+                    }
+                  },
+                  child: const Text('Log Out & Try Again', style: TextStyle(color: AppColors.error)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,

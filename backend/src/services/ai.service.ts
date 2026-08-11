@@ -30,6 +30,41 @@ export class AIService {
   }
 
   /**
+   * Check if the provided title and content is relevant to the platform
+   */
+  static async checkContentRelevance(title: string, content: string): Promise<boolean> {
+    const openai = this.getOpenAIInstance();
+    if (!openai) {
+      // Fail-safe: if OpenAI is not configured, allow the content to prevent app breaking
+      return true;
+    }
+
+    try {
+      const prompt = `You are a strict content moderation AI for a Property Management and Learning Management System (LMS).
+Determine if the following discussion topic is related to our platform.
+Relevant topics include: Property management, real estate, leasing, rent, maintenance, education, LMS features, learning, coursework, exams, career advice, and platform help.
+Irrelevant topics include: Weather, sports, movies, politics, personal chit-chat, greetings (e.g., 'hi', 'hello', 'hloo'), single words, spam, or off-topic questions.
+Respond with ONLY 'YES' if it is clearly relevant, and 'NO' if it is irrelevant, a greeting, or too short to be a valid discussion topic.
+
+Title: ${title}
+Content: ${content}`;
+
+      const completion = await openai.chat.completions.create({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        temperature: 0.1,
+        max_tokens: 5,
+      });
+
+      const reply = completion.choices[0]?.message?.content?.trim().toUpperCase() || 'NO';
+      return reply.includes('YES');
+    } catch (err) {
+      console.error('AI Moderation failed, allowing content by default to prevent app breaking:', err);
+      return true; // Fail-safe
+    }
+  }
+
+  /**
    * Log AI conversation into PostgreSQL database with Session ID
    */
   private static async logChatToDatabase(userId: string, role: string, userMsg: string, aiResp: string, source: string, sessionId?: string) {

@@ -228,6 +228,7 @@ class _AddUnitDialogState extends State<AddUnitDialog> {
                         _fieldLabel('Initial Status'),
                         const SizedBox(height: 6),
                         DropdownButtonFormField<String>(
+                          isExpanded: true,
                           initialValue: _status,
                           decoration: InputDecoration(
                             fillColor: AppColors.inputBg,

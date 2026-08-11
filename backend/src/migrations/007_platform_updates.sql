@@ -168,7 +168,8 @@ ALTER TABLE notifications
     ADD CONSTRAINT notifications_type_check
     CHECK (type IN (
         'payment', 'maintenance', 'lease', 'course', 'system', 'fraud_alert',
-        'job_posted', 'bid_status', 'job_assignment', 'conditional_approval'
+        'job_posted', 'bid_status', 'job_assignment', 'conditional_approval',
+        'ticket', 'staff', 'payment_hold', 'certificate', 'lms_enrollment', 'lms_certificate'
     ));
 
 -- ─────────────────────────────────────────────────────────

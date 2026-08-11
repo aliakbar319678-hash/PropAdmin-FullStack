@@ -31,8 +31,8 @@ async function getOrCreateStripeCustomer(userId: string, email: string): Promise
   return customerId;
 }
 
-// 1. POST /setup-intent: Add a custom card
-router.post('/setup-intent', authenticate, async (req: AuthRequest, res, next) => {
+// 1. POST /setup-intent & /setup-autopay: Add a custom card
+const setupIntentHandler = async (req: AuthRequest, res: any, next: any) => {
   try {
     const userId = req.user!.id;
     const email = req.user!.email;
@@ -61,7 +61,10 @@ router.post('/setup-intent', authenticate, async (req: AuthRequest, res, next) =
   } catch (error) {
     next(error);
   }
-});
+};
+
+router.post('/setup-intent', authenticate, setupIntentHandler);
+router.post('/setup-autopay', authenticate, setupIntentHandler);
 
 // 2. GET /cards: Display saved cards (including default flag)
 router.get('/cards', authenticate, async (req: AuthRequest, res, next) => {
@@ -142,8 +145,8 @@ router.delete('/cards/:id', authenticate, async (req: AuthRequest, res, next) =>
   }
 });
 
-// 5. POST /charge: Process a payment and log pending transaction in DB
-router.post('/charge', authenticate, async (req: AuthRequest, res, next) => {
+// 5. POST /charge & POST /pay-rent: Process a payment and log pending transaction in DB
+const chargeHandler = async (req: AuthRequest, res: any, next: any) => {
   let localTxId: string | null = null;
   try {
     const { amount, payment_method_id, payee_id, property_id, unit_id, lease_id, type } = req.body;
@@ -289,7 +292,10 @@ router.post('/charge', authenticate, async (req: AuthRequest, res, next) => {
   } catch (error) {
     next(error);
   }
-});
+};
+
+router.post('/charge', authenticate, chargeHandler);
+router.post('/pay-rent', authenticate, chargeHandler);
 
 // GET /payments/history - Tenant and Landlord view payment history
 router.get('/history', authenticate, async (req: AuthRequest, res, next) => {
@@ -299,11 +305,11 @@ router.get('/history', authenticate, async (req: AuthRequest, res, next) => {
     let sql: string;
     let params: any[];
     if (role === 'tenant') {
-      sql = `SELECT * FROM payments WHERE tenant_id = $1 ORDER BY created_at DESC`;
+      sql = `SELECT * FROM transactions WHERE payer_id = $1 ORDER BY created_at DESC`;
       params = [userId];
     } else {
       // Assume landlord or other role receives payments where they are payee
-      sql = `SELECT * FROM payments WHERE payee_id = $1 ORDER BY created_at DESC`;
+      sql = `SELECT * FROM transactions WHERE payee_id = $1 ORDER BY created_at DESC`;
       params = [userId];
     }
     const result = await query(sql, params);

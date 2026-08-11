@@ -141,7 +141,7 @@ class _PropertyCard extends StatelessWidget {
               borderRadius: const BorderRadius.only(topLeft: Radius.circular(16), topRight: Radius.circular(16)),
               child: SizedBox(height: 180, width: double.infinity,
                 child: imgUrl.isNotEmpty
-                  ? Image.network(imgUrl, fit: BoxFit.cover, errorBuilder: (_, __, _) => _placeholder())
+                  ? Image.network(imgUrl, fit: BoxFit.cover, errorBuilder: (_, _, _) => _placeholder())
                   : _placeholder()),
             ),
             Positioned(top: 12, left: 12, child: Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: AppColors.primary.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(8)), child: Text(type[0].toUpperCase() + type.substring(1), style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)))),

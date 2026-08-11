@@ -2,11 +2,34 @@ import { query, withTransaction } from '../db';
 import { AppError } from '../middleware/errorHandler';
 
 export class UserService {
+  static async getInvoices(userId: string) {
+    // For demonstration, we'll fetch transactions as invoices
+    // A real LMS would have an 'orders' or 'invoices' table linked to course purchases
+    const result = await query(
+      `SELECT id, created_at as date, 'Course Purchase' as description, amount, status 
+       FROM transactions 
+       WHERE payer_id = $1 
+       ORDER BY created_at DESC`,
+      [userId]
+    );
+    return result.rows;
+  }
+
   static async updateProfile(userId: string, data: any) {
-    if (data.phone !== undefined) {
-      await query(`UPDATE users SET phone = $1, updated_at = NOW() WHERE id = $2`, [data.phone, userId]);
+    const userUpdates: string[] = [];
+    const userValues: any[] = [];
+    let uIdx = 1;
+
+    if (data.phone !== undefined) { userUpdates.push(`phone = $${uIdx++}`); userValues.push(data.phone); }
+    if (data.email !== undefined) { userUpdates.push(`email = $${uIdx++}`); userValues.push(data.email); }
+    if (data.display_name !== undefined) { userUpdates.push(`display_name = $${uIdx++}`); userValues.push(data.display_name); }
+
+    if (userUpdates.length > 0) {
+      userValues.push(userId);
+      await query(`UPDATE users SET ${userUpdates.join(', ')}, updated_at = NOW() WHERE id = $${uIdx}`, userValues);
     }
-    const allowed = ['legal_first_name', 'legal_last_name', 'display_name', 'date_of_birth', 'current_address', 'emergency_contact'];
+
+    const allowed = ['legal_first_name', 'legal_last_name', 'date_of_birth', 'current_address', 'emergency_contact', 'avatar_url', 'bio'];
     const updates: string[] = [];
     const values: any[] = [];
     let idx = 1;

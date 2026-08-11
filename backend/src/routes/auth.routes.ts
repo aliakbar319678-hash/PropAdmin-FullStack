@@ -40,6 +40,15 @@ router.get('/me', authenticate, async (req: AuthRequest, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.post('/change-password', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) throw new AppError('Current and new passwords are required', 400);
+    const result = await AuthService.changePassword(req.user!.id, currentPassword, newPassword);
+    res.json({ success: true, data: result });
+  } catch (e) { next(e); }
+});
+
 router.post('/forgot-password', async (req, res, next) => {
   try {
     const { email } = req.body;

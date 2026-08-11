@@ -24,6 +24,21 @@ router.post(
   },
 );
 
+// Get tenant's active lease
+router.get(
+  '/me',
+  authenticate,
+  requireRole('tenant'),
+  async (req: AuthRequest, res, next) => {
+    try {
+      const lease = await LeaseService.getMyLease(req.user!.id);
+      res.json({ success: true, data: lease });
+    } catch (e) {
+      next(e);
+    }
+  }
+);
+
 // Get lease by ID
 router.get(
   '/:id',

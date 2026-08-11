@@ -60,6 +60,20 @@ export class LeaseService {
     }));
   }
 
+  static async getMyLease(tenantId: string) {
+    const res = await query(`
+      SELECT l.*, p.name as property_name, p.address as property_address, u.unit_number 
+      FROM leases l
+      JOIN properties p ON p.id = l.property_id
+      JOIN units u ON u.id = l.unit_id
+      WHERE l.tenant_id = $1 AND l.status IN ('active', 'expiring')
+      ORDER BY l.created_at DESC
+      LIMIT 1
+    `, [tenantId]);
+    if (res.rows.length === 0) throw new AppError('No active lease found', 404);
+    return res.rows[0];
+  }
+
   static async getExpiringSoon(landlordId: string) {
     const res = await query(
       `SELECT l.*, u.unit_number, p.name as property_name, 

@@ -146,6 +146,13 @@ router.post('/:id/units', authenticate, requireRole('landlord', 'property_manage
     res.status(201).json({ success: true, data: unit });
   } catch (e) { next(e); }
 });
+// Get Units for a Property
+router.get('/:id/units', optionalAuth, async (req: AuthRequest, res, next) => {
+  try {
+    const units = await PropertyService.getUnits(req.params.id);
+    res.json({ success: true, data: units });
+  } catch (e) { next(e); }
+});
 
 // Edit Property
 router.put('/:id', authenticate, requireRole('landlord', 'property_manager', 'admin'), async (req: AuthRequest, res, next) => {
@@ -158,23 +165,6 @@ router.put('/:id', authenticate, requireRole('landlord', 'property_manager', 'ad
     const updated = await PropertyService.updateProperty(req.params.id, req.body);
     await AuditService.logAction(req.user!.id, req.user!.roles?.[0], 'updated_property', 'property', req.params.id, {}, req);
     res.json({ success: true, data: updated });
-  } catch (e) { next(e); }
-});
-
-// Resubmit Property for Review
-router.post('/:id/resubmit', authenticate, requireRole('landlord', 'property_manager'), async (req: AuthRequest, res, next) => {
-  try {
-    const property = await PropertyService.getById(req.params.id);
-    if (property.landlord_id !== req.user!.id) {
-      return res.status(403).json({ success: false, message: 'Forbidden' });
-    }
-    
-    // Set status back to pending for admin review
-    const { query } = require('../db');
-    await query("UPDATE properties SET verification_status = 'pending', status = 'pending_verification' WHERE id = $1", [req.params.id]);
-    await AuditService.logAction(req.user!.id, req.user!.roles?.[0], 'resubmitted_property', 'property', req.params.id, {}, req);
-    
-    res.json({ success: true, data: { status: 'pending' } });
   } catch (e) { next(e); }
 });
 
@@ -195,6 +185,12 @@ router.delete('/:id', authenticate, requireRole('landlord', 'property_manager', 
 // Edit Unit
 router.put('/:propertyId/units/:unitId', authenticate, requireRole('landlord', 'property_manager', 'admin'), async (req: AuthRequest, res, next) => {
   try {
+    const isPropertyIdUUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(req.params.propertyId);
+    const isUnitIdUUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(req.params.unitId);
+    if (!isPropertyIdUUID || !isUnitIdUUID) {
+      return res.status(400).json({ success: false, message: 'Invalid property or unit ID format' });
+    }
+
     const property = await PropertyService.getById(req.params.propertyId);
     const isAdmin = req.user?.roles?.includes('admin') || req.user?.roles?.includes('super_admin');
     if (!isAdmin && property.landlord_id !== req.user!.id) {
@@ -208,6 +204,12 @@ router.put('/:propertyId/units/:unitId', authenticate, requireRole('landlord', '
 // Delete Unit
 router.delete('/:propertyId/units/:unitId', authenticate, requireRole('landlord', 'property_manager', 'admin'), async (req: AuthRequest, res, next) => {
   try {
+    const isPropertyIdUUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(req.params.propertyId);
+    const isUnitIdUUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(req.params.unitId);
+    if (!isPropertyIdUUID || !isUnitIdUUID) {
+      return res.status(400).json({ success: false, message: 'Invalid property or unit ID format' });
+    }
+
     const property = await PropertyService.getById(req.params.propertyId);
     const isAdmin = req.user?.roles?.includes('admin') || req.user?.roles?.includes('super_admin');
     if (!isAdmin && property.landlord_id !== req.user!.id) {

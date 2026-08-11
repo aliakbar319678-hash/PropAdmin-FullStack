@@ -33,14 +33,7 @@ async function seed() {
   );
 
   // LMS: Seeding Mock Students (Users)
-  const studentsList = [
-    { name: 'James Holloway', email: 'james.h@tenant.io', role: 'tenant' },
-    { name: 'Priya Mehta', email: 'priya.m@landlord.com', role: 'landlord' },
-    { name: 'Carlos Rivera', email: 'c.rivera@estate.net', role: 'landlord' },
-    { name: 'Aisha Johnson', email: 'aisha@propmanage.io', role: 'tenant' },
-    { name: 'Thomas Wright', email: 'tw@vendorpro.com', role: 'vendor' },
-    { name: 'Samantha Lee', email: 'sam.lee@rents.co', role: 'tenant' }
-  ];
+  const studentsList: any[] = [];
 
   const studentIds: string[] = [];
 

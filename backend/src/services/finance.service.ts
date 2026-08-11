@@ -141,6 +141,22 @@ export class FinanceService {
     return res.rows[0];
   }
 
+  static async getInvoices(userId: string, role: string) {
+    let sql = '';
+    const params: string[] = [];
+    if (role === 'tenant') {
+      sql = `SELECT * FROM invoices WHERE tenant_id = $1 ORDER BY created_at DESC`;
+      params.push(userId);
+    } else if (role === 'vendor') {
+      sql = `SELECT * FROM invoices WHERE vendor_id = $1 ORDER BY created_at DESC`;
+      params.push(userId);
+    } else {
+      sql = `SELECT * FROM invoices ORDER BY created_at DESC`;
+    }
+    const res = await query(sql, params);
+    return res.rows;
+  }
+
   static async payVendor(
     workOrderId: string,
     landlordId: string,

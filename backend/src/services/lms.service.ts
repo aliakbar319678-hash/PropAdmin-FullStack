@@ -273,7 +273,7 @@ export class LMSService {
       `);
       return res.rows;
     }
-    
+
     const res = await query(`
       SELECT e.id as enrollment_id, e.status, e.progress_percent, 
              e.started_at as enrolled_at, e.completed_at,
@@ -491,7 +491,7 @@ export class LMSService {
         recentCertificates: recentCertsRes.rows,
       };
     }
-    
+
     const completedRes = await query('SELECT COUNT(*) FROM enrollments WHERE user_id = $1 AND status = $2', [userId, 'completed']);
     const activeRes = await query('SELECT COUNT(*) FROM enrollments WHERE user_id = $1 AND status = $2', [userId, 'in_progress']);
     const avgRes = await query('SELECT AVG(score_percent) FROM quiz_attempts WHERE enrollment_id IN (SELECT id FROM enrollments WHERE user_id = $1)', [userId]);

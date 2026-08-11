@@ -507,9 +507,7 @@ class _LandlordPropertyDetailsScreenState
                                           ),
                                           const SizedBox(width: 6),
                                           PopupMenuButton<String>(
-                                            icon: const Icon(Icons.more_vert_rounded, size: 20, color: AppColors.textSecondary),
-                                            padding: EdgeInsets.zero,
-                                            constraints: const BoxConstraints(),
+                                            icon: const Icon(Icons.more_vert_rounded, size: 24, color: AppColors.textSecondary),
                                             onSelected: (v) {
                                               final isUnitLocked = property.verificationStatus == 'pending' || property.verificationStatus == 'resubmitted';
                                               if (isUnitLocked) {

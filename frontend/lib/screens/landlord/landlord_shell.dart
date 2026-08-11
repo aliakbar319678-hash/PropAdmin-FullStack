@@ -66,6 +66,25 @@ class _LandlordShellState extends ConsumerState<LandlordShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      drawer: Drawer(
+        child: ListView(
+          padding: EdgeInsets.zero,
+          children: [
+            const DrawerHeader(
+              decoration: BoxDecoration(color: AppColors.primary),
+              child: Text('Landlord Menu', style: TextStyle(color: Colors.white, fontSize: 24)),
+            ),
+            ListTile(
+              leading: const Icon(Icons.payment),
+              title: const Text('Billing & Subscription'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushNamed(context, '/landlord_billing');
+              },
+            ),
+          ],
+        ),
+      ),
       body: IndexedStack(
         index: _currentIndex,
         children: _pages,

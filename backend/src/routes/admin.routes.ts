@@ -118,12 +118,38 @@ router.delete('/notifications/:id', adminOrJwtAuth, async (req: AuthRequest, res
 router.get('/tickets', adminOrJwtAuth, async (req: AuthRequest, res, next) => {
   try {
     const result = await query(`
-      SELECT st.*, 
-             COALESCE((SELECT json_agg(u ORDER BY u.created_at ASC) 
-              FROM support_ticket_updates u 
-              WHERE u.ticket_id = st.id), '[]'::json) as updates
-      FROM support_tickets st
-      ORDER BY st.created_at DESC
+      WITH combined_tickets AS (
+        SELECT id::text, title, priority, status, description, reporter::text, reporter_role::text, reporter_detail::text, created_at, assigned_to::text
+        FROM support_tickets
+        UNION ALL
+        SELECT t.id::text, t.title, t.priority, t.status, t.description, 
+               COALESCE(u.display_name, 'Unknown User')::text as reporter, 
+               'Student'::text as reporter_role, 
+               'LMS Platform'::text as reporter_detail, 
+               t.created_at, 
+               t.assigned_staff_id::text as assigned_to
+        FROM tickets t
+        LEFT JOIN users u ON u.id = t.created_by
+      )
+      SELECT ct.*, 
+             COALESCE(
+               (SELECT json_agg(
+                 json_build_object(
+                   'action', 'note',
+                   'user_name', COALESCE(usr.display_name, 'System'),
+                   'note', tc.message,
+                   'created_at', tc.created_at
+                 ) ORDER BY tc.created_at ASC)
+                FROM ticket_comments tc
+                LEFT JOIN users usr ON usr.id = tc.sender_id
+                WHERE tc.ticket_id::text = ct.id),
+               (SELECT json_agg(u ORDER BY u.created_at ASC) 
+                FROM support_ticket_updates u 
+                WHERE u.ticket_id::text = ct.id),
+               '[]'::json
+             ) as updates
+      FROM combined_tickets ct
+      ORDER BY ct.created_at DESC
     `);
     res.json({ success: true, data: result.rows });
   } catch (e) { next(e); }
@@ -152,35 +178,72 @@ router.put('/tickets/:id', adminOrJwtAuth, async (req: AuthRequest, res, next) =
     const { id } = req.params;
     const { priority, status, assigned_to, resolution_notes, update_note } = req.body;
 
-    const result = await query(
-      `UPDATE support_tickets 
-       SET priority = COALESCE($1, priority), 
-           status = COALESCE($2, status),
-           assigned_to = COALESCE($3, assigned_to),
-           resolution_notes = COALESCE($4, resolution_notes),
-           updated_at = NOW()
-       WHERE id = $5 RETURNING *`,
-      [priority, status, assigned_to, resolution_notes, id]
-    );
+    const isUUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id);
 
-    // Determine action and insert update
-    let action = 'note';
-    let user_name = 'Admin';
-    if (assigned_to) {
-      action = 'assigned';
-      user_name = assigned_to;
-    } else if (status === 'resolved') {
-      action = 'resolved';
-    } else if (status === 'escalated') {
-      action = 'escalated';
-    } else if (status) {
-      action = 'status_change';
+    if (isUUID) {
+       let updateFields = [];
+       let params = [];
+       let paramIdx = 1;
+       
+       if (priority !== undefined) {
+         updateFields.push(`priority = $${paramIdx++}`);
+         params.push(priority);
+       }
+       if (status !== undefined) {
+         updateFields.push(`status = $${paramIdx++}`);
+         params.push(status);
+         if (status === 'resolved') {
+            updateFields.push(`resolved_at = NOW()`);
+         }
+       }
+       if (resolution_notes !== undefined) {
+         updateFields.push(`resolution_notes = $${paramIdx++}`);
+         params.push(resolution_notes);
+       }
+
+       if (updateFields.length > 0) {
+           updateFields.push(`updated_at = NOW()`);
+           params.push(id);
+           const updateQuery = `UPDATE tickets SET ${updateFields.join(', ')} WHERE id = $${paramIdx} RETURNING *`;
+           const result = await query(updateQuery, params);
+           if(result.rows.length === 0) return res.status(404).json({ success: false, error: 'Ticket not found' });
+           
+           const note = update_note || resolution_notes || `Status changed to ${status}`;
+           await query(`INSERT INTO ticket_comments (ticket_id, sender_role, message, is_internal) VALUES ($1, 'admin', $2, true)`, [id, note]);
+           
+           return res.json({ success: true, data: result.rows[0] });
+       }
+       return res.json({ success: true, data: {} });
+    } else {
+        const result = await query(
+          `UPDATE support_tickets 
+           SET priority = COALESCE($1, priority), 
+               status = COALESCE($2, status),
+               assigned_to = COALESCE($3, assigned_to),
+               resolution_notes = COALESCE($4, resolution_notes),
+               updated_at = NOW()
+           WHERE id = $5 RETURNING *`,
+          [priority, status, assigned_to, resolution_notes, id]
+        );
+
+        let action = 'note';
+        let user_name = 'Admin';
+        if (assigned_to) {
+          action = 'assigned';
+          user_name = assigned_to;
+        } else if (status === 'resolved') {
+          action = 'resolved';
+        } else if (status === 'escalated') {
+          action = 'escalated';
+        } else if (status) {
+          action = 'status_change';
+        }
+
+        const note = update_note || resolution_notes || (assigned_to ? `Assigned to ${assigned_to}` : `Status changed to ${status}`);
+        await query(`INSERT INTO support_ticket_updates (ticket_id, user_name, action, note) VALUES ($1, $2, $3, $4)`, [id, user_name, action, note]);
+        
+        return res.json({ success: true, data: result.rows[0] });
     }
-
-    const note = update_note || resolution_notes || (assigned_to ? `Assigned to ${assigned_to}` : `Status changed to ${status}`);
-    await query(`INSERT INTO support_ticket_updates (ticket_id, user_name, action, note) VALUES ($1, $2, $3, $4)`, [id, user_name, action, note]);
-
-    res.json({ success: true, data: result.rows[0] });
   } catch (e) { next(e); }
 });
 

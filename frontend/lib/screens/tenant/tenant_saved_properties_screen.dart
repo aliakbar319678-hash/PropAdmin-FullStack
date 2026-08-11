@@ -98,7 +98,7 @@ class _TenantSavedPropertiesScreenState extends State<TenantSavedPropertiesScree
                   height: 160,
                   width: double.infinity,
                   child: imgUrl.isNotEmpty
-                      ? Image.network(imgUrl, fit: BoxFit.cover, errorBuilder: (_, __, _) => _placeholder())
+                      ? Image.network(imgUrl, fit: BoxFit.cover, errorBuilder: (_, _, _) => _placeholder())
                       : _placeholder(),
                 ),
               ),

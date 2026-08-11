@@ -172,6 +172,14 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
           }
         }
 
+        // Second fallback: Admin might put the reason in amenities as REJECT_REASON:
+        if (rejectionReason == null || rejectionReason.isEmpty || rejectionReason == 'No reason provided') {
+          final amenityReason = amenities.firstWhere((a) => a.toString().startsWith('REJECT_REASON:'), orElse: () => '');
+          if (amenityReason.toString().isNotEmpty) {
+            rejectionReason = amenityReason.toString().replaceFirst('REJECT_REASON:', '').trim();
+          }
+        }
+
         return Property(
           id: m['id']?.toString() ?? '',
           name: m['name']?.toString() ?? 'Unnamed Property',
@@ -221,10 +229,10 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
         if (p.id.isNotEmpty) {
           loadUnits(p.id, backgroundOnly: true).catchError((_) {}); // ignore individual errors
 
-          // For rejected/needs_revision properties, fetch full detail to get rejection_history
-          // if list API returned 'No reason provided' or empty reason
-          if ((p.verificationStatus == 'rejected' || p.verificationStatus == 'needs_revision' || p.verificationStatus == 'permanently_rejected')
-              && (p.rejectionReason == null || p.rejectionReason!.isEmpty || p.rejectionReason == 'No reason provided')) {
+          // Always fetch the latest rejection reason from the individual property API
+          // for rejected properties. The list API does NOT include rejection_history,
+          // so the real admin reason must be fetched from the detail endpoint.
+          if (p.verificationStatus == 'rejected' || p.verificationStatus == 'needs_revision' || p.verificationStatus == 'permanently_rejected') {
             _fetchRejectionReasonForProperty(p.id).catchError((_) {});
           }
         }
@@ -242,7 +250,8 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
       final resp = await ApiClient().dio.get('${ApiConstants.properties}/$propertyId');
       final data = resp.data['data'] as Map<String, dynamic>? ?? {};
 
-      // Always prefer rejection_history (most detailed)
+      // Scan rejection_history in reverse to find the latest REAL reason from admin
+      // (skip placeholder entries like "No reason provided")
       String? reason;
       final rawHistory = data['rejection_history'];
       List<dynamic> history = [];
@@ -251,21 +260,38 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
       } else if (rawHistory is String && rawHistory.isNotEmpty) {
         try { history = jsonDecode(rawHistory) as List; } catch (_) {}
       }
-      if (history.isNotEmpty) {
-        final latest = history.last;
-        if (latest is Map) reason = latest['reason']?.toString();
+
+      // Scan from latest to oldest, pick first non-placeholder reason
+      for (int i = history.length - 1; i >= 0; i--) {
+        final entry = history[i];
+        if (entry is Map) {
+          final r = entry['reason']?.toString() ?? '';
+          if (r.isNotEmpty && r != 'No reason provided') {
+            reason = r;
+            break;
+          }
+        }
       }
 
       // Fall back to flat rejection_reason field
-      if (reason == null || reason.isEmpty || reason == 'No reason provided') {
+      if (reason == null || reason.isEmpty) {
         final flat = data['rejection_reason']?.toString();
         if (flat != null && flat.isNotEmpty && flat != 'No reason provided') {
           reason = flat;
         }
       }
 
+      // Fall back to amenities REJECT_REASON: tag
+      if (reason == null || reason.isEmpty) {
+        final List<dynamic> amenities = data['amenities'] ?? [];
+        final amenityReason = amenities.firstWhere((a) => a.toString().startsWith('REJECT_REASON:'), orElse: () => '');
+        if (amenityReason.toString().isNotEmpty) {
+          reason = amenityReason.toString().replaceFirst('REJECT_REASON:', '').trim();
+        }
+      }
+
+      // Update state with the found reason (if any real reason found)
       if (reason != null && reason.isNotEmpty) {
-        // Patch rejectionReason into state without a full reload
         final updated = state.properties.map((p) {
           if (p.id == propertyId) return p.copyWith(rejectionReason: reason);
           return p;
@@ -274,6 +300,7 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
       }
     } catch (_) {}
   }
+
 
   // ── Submit approved property edit for admin re-approval ────────────────────
   // Edits the property then resets its verificationStatus to 'pending' so

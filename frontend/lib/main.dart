@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
 
 // ── Auth ────────────────────────────────────────────
@@ -82,6 +83,8 @@ import 'package:tenant_and_landlord_application/screens/landlord/screening_detai
 import 'package:tenant_and_landlord_application/screens/landlord/move_in_checklists_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/move_out_inspections_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/invoices_screen.dart';
+import 'package:tenant_and_landlord_application/screens/landlord/landlord_payment_screen.dart';
+import 'package:tenant_and_landlord_application/screens/landlord/billing_subscription_screen.dart';
 
 import 'package:tenant_and_landlord_application/screens/landlord/vendor_directory_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/calendar_screen.dart';
@@ -99,8 +102,11 @@ import 'package:tenant_and_landlord_application/screens/vendor/vendor_job_detail
 import 'package:tenant_and_landlord_application/screens/vendor/vendor_submit_bid_screen.dart';
 
 
-void main() {
+void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Initialize Stripe with publishable key
+  Stripe.publishableKey = ApiConstants.stripePublishableKey;
+  await Stripe.instance.applySettings();
   debugPrint('=====================================================');
   debugPrint('FLUTTER API BASE URL IN USE: ${ApiConstants.baseUrl}');
   debugPrint('=====================================================');
@@ -185,6 +191,8 @@ class TLApp extends StatelessWidget {
         '/landlord_move_in_checklists': (_) => const MoveInChecklistsScreen(),
         '/landlord_move_out_inspections': (_) => const MoveOutInspectionsScreen(),
         '/landlord_invoices': (_) => const LandlordInvoicesScreen(),
+        '/landlord_payment': (_) => const LandlordPaymentScreen(),
+        '/landlord_billing': (_) => const BillingSubscriptionScreen(),
 
         '/landlord_vendor_directory': (_) => const LandlordVendorDirectoryScreen(),
         '/landlord_calendar': (_) => const LandlordCalendarScreen(),

@@ -48,10 +48,7 @@ const allowedOrigins = [
   'http://localhost:8000',
   'http://127.0.0.1:8000',
   'http://localhost:8001',
-  'http://127.0.0.1:8001',
-  'http://localhost:5000',
-  'http://127.0.0.1:5000',
-  'http://192.168.6.106:5000'
+  'http://127.0.0.1:8001'
 ];
 
 const app = express();
@@ -209,10 +206,10 @@ import path from 'path';
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 app.use(requestLogger);
 
-// Rate limiting - TEMPORARILY INCREASED TO 100000 (Backend team needs to implement WebSockets instead)
+// Rate limiting
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100000, // Increased from 100 to avoid 429 Too Many Requests
+  max: 100,
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -301,7 +298,7 @@ async function bootstrap() {
   const dbRes = await query('SELECT current_database()');
   console.log('🗄️  Connected to database:', dbRes.rows[0].current_database);
   startCronJobs();
-  httpServer.listen(config.port, () => {
+  httpServer.listen(config.port, '0.0.0.0', () => {
     console.log(`🚀 PropAdmin API running on port ${config.port}`);
     console.log(`📡 WebSocket server active`);
     console.log(`🌍 Environment: ${config.nodeEnv}`);

@@ -131,6 +131,13 @@ router.get('/vendor/earnings', authenticate, requireRole('vendor', 'landlord'), 
   } catch (e) { next(e); }
 });
 
+router.get('/invoices', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const invoices = await FinanceService.getInvoices(req.user!.id, req.user!.activeRole!);
+    res.json({ success: true, data: invoices });
+  } catch (e) { next(e); }
+});
+
 router.post('/invoices', authenticate, requireRole('vendor', 'landlord', 'admin', 'property_manager'), async (req: AuthRequest, res, next) => {
   try {
     const { workOrderId, leaseId, tenantId, items, due_date, dueDate } = req.body;

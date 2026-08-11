@@ -1,8 +1,14 @@
 import { query } from '../db';
 import { AppError } from '../middleware/errorHandler';
+import { AIService } from './ai.service';
 
 export class DiscussionService {
   static async create(userId: string, data: { title: string; content: string; category: string; tags?: string[] }) {
+    const isRelevant = await AIService.checkContentRelevance(data.title, data.content);
+    if (!isRelevant) {
+      throw new AppError('The question you are asking is not related to this platform.', 400);
+    }
+
     const res = await query(
       `INSERT INTO discussions (user_id, category, title, content, tags)
        VALUES ($1, $2, $3, $4, $5) RETURNING id`,

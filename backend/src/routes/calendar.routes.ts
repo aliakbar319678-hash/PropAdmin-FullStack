@@ -11,6 +11,15 @@ router.post('/events', authenticate, async (req: AuthRequest, res, next) => {
   } catch (e) { next(e); }
 });
 
+router.get('/events', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.activeRole || 'tenant';
+    const events = await CalendarService.getEvents(userId, role);
+    res.json({ success: true, data: events });
+  } catch (e) { next(e); }
+});
+
 router.post('/google-link', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const { title, startDate, endDate, location } = req.body;

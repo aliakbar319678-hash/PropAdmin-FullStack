@@ -1,7 +1,7 @@
 class ApiConstants {
   // ── Base URL ────────────────────────────────────────────────────────────────
-  static const String baseUrl = 'http://10.200.213.220:5000/api/v1';
-  static const String socketUrl = 'http://10.200.213.220:5000';
+  static const String baseUrl = 'http://192.168.1.52:5000/api/v1';
+  static const String socketUrl = 'http://192.168.1.52:5000';
 
   // ── Auth ────────────────────────────────────────────────────────────────────
   static const String login = '/auth/login';
@@ -59,6 +59,16 @@ class ApiConstants {
   static const String invoices = '/finance/invoices';
   static const String recordManualPayment = '/finance/invoices/record-manual';
   static const String payoutAccount = '/payouts/landlord/accounts';
+
+  // ── Payments (Stripe) ───────────────────────────────────────────────────────
+  static const String stripePublishableKey = 'pk_live_51TiK55JDtDmwxCKIIHWUGWxnBhD6nXcrZK382kkQlH06S16ulqeRXGD4bW9096IVs0PEEBCdmuXmyBs3N3a3cinG00UGb1PLfP';
+  static const String paymentSetupIntent = '/payments/setup-intent';
+  static const String paymentCards = '/payments/cards';
+  static const String paymentCardsDefault = '/payments/cards/default'; // POST
+  static String paymentCardDelete(String id) => '/payments/cards/$id';
+  static const String paymentCharge = '/payments/charge';
+  static const String paymentHistory = '/payments/history';
+
 
   // ── Maintenance & Jobs ───────────────────────────────────────────────────────
   static const String workOrders = '/maintenance/work-orders';

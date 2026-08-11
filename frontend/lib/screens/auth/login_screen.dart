@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
 import 'package:tenant_and_landlord_application/provider/auth_provider.dart';
@@ -260,7 +261,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               if (role == 'vendor') {
                                 Navigator.pushNamedAndRemoveUntil(context, '/vendor_home', (r) => false);
                               } else if (role == 'landlord' || role == 'property_manager') {
-                                Navigator.pushNamedAndRemoveUntil(context, '/landlord_home', (r) => false);
+                                // Add check for shared preferences to bypass payment if already paid
+                                final storage = const FlutterSecureStorage();
+                                final hasPaidStr = await storage.read(key: 'has_paid_setup');
+                                if (!context.mounted) return;
+                                if (hasPaidStr == 'true') {
+                                  Navigator.pushNamedAndRemoveUntil(context, '/landlord_home', (r) => false);
+                                } else {
+                                  Navigator.pushNamedAndRemoveUntil(context, '/landlord_payment', (r) => false);
+                                }
                               } else {
                                 Navigator.pushNamedAndRemoveUntil(context, '/home', (r) => false);
                               }

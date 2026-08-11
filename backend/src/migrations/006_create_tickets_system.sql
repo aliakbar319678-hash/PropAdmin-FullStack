@@ -73,7 +73,8 @@ ALTER TABLE notifications
   ADD CONSTRAINT notifications_type_check
   CHECK (type IN (
     'payment','maintenance','lease','course','system','fraud_alert',
-    'ticket','staff','payment_hold'
+    'ticket','staff','payment_hold', 'certificate', 'lms_enrollment', 
+    'bid_status', 'lms_certificate', 'job_assignment'
   ));
 
 -- Also extend wallet_ledger table if it exists (optional; skip if not present)

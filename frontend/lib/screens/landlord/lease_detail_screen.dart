@@ -7,6 +7,7 @@ import 'package:tenant_and_landlord_application/provider/landlord_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/landlord/lease_renewal_dialog.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/move_inspection_form_screen.dart';
+import 'package:tenant_and_landlord_application/widgets/common/payment_bottom_sheet.dart';
 
 class LandlordLeaseDetailScreen extends ConsumerStatefulWidget {
   const LandlordLeaseDetailScreen({super.key});
@@ -294,24 +295,33 @@ class _LandlordLeaseDetailScreenState
       currentRent: lease.rentAmount,
     );
     if (data != null && context.mounted) {
-      try {
-        final start = data.startDate;
-        final end = DateTime(start.year, start.month + data.durationMonths, start.day);
-        await notifier.renewLease(lease.id, {
-          'rentAmount': data.proposedRent,
-          'startDate': start.toIso8601String(),
-          'endDate': end.toIso8601String(),
-          'notes': data.notes,
-        });
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lease renewed successfully ✅'), backgroundColor: Color(0xFF27AE60)));
-          _fetchDetail();
-        }
-      } catch (e) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error));
-        }
-      }
+      PaymentBottomSheet.show(
+        context: context,
+        amount: 25.0,
+        title: 'Lease Renewal Fee',
+        subtitle: 'A \$25.00 fee is required to renew this lease.',
+        type: 'renewal',
+        onSuccess: () async {
+          try {
+            final start = data.startDate;
+            final end = DateTime(start.year, start.month + data.durationMonths, start.day);
+            await notifier.renewLease(lease.id, {
+              'rentAmount': data.proposedRent,
+              'startDate': start.toIso8601String(),
+              'endDate': end.toIso8601String(),
+              'notes': data.notes,
+            });
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Lease renewed successfully ✅'), backgroundColor: Color(0xFF27AE60)));
+              _fetchDetail();
+            }
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error));
+            }
+          }
+        },
+      );
     }
   }
 

@@ -5,6 +5,7 @@ import 'package:tenant_and_landlord_application/provider/landlord_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:dio/dio.dart';
+import '../../../widgets/common/payment_bottom_sheet.dart';
 
 class LeaseManagementScreen extends ConsumerStatefulWidget {
   const LeaseManagementScreen({super.key});
@@ -929,37 +930,49 @@ class _LeaseManagementScreenState extends ConsumerState<LeaseManagementScreen> {
                     onPressed: isLoading || newEndDate == null
                         ? null
                         : () async {
-                            setSheetState(() => isLoading = true);
-                            final messenger = ScaffoldMessenger.of(context);
-                            try {
-                              final payload = <String, dynamic>{
-                                'endDate': fmt(newEndDate!),
-                                'end_date': fmt(newEndDate!),
-                                if (newStartDate != null) ...{
-                                  'startDate': fmt(newStartDate!),
-                                  'start_date': fmt(newStartDate!),
-                                },
-                                if (rentCtrl.text.trim().isNotEmpty)
-                                  'rent_amount': double.tryParse(rentCtrl.text.trim()),
-                                if (termsCtrl.text.trim().isNotEmpty)
-                                  'notes': termsCtrl.text.trim(),
-                              };
-                              await ref.read(landlordProvider.notifier).renewLease(lease.id, payload);
-                              if (ctx.mounted) {
-                                Navigator.pop(ctx);
-                                messenger.showSnackBar(
-                                  const SnackBar(content: Text('Lease renewed successfully! ✅'), backgroundColor: Color(0xFF27AE60)),
-                                );
-                              }
-                            } catch (e) {
-                              if (ctx.mounted) {
-                                messenger.showSnackBar(
-                                  SnackBar(content: Text('Error: ${e.toString()}'), backgroundColor: AppColors.error),
-                                );
-                              }
-                            } finally {
-                              if (ctx.mounted) setSheetState(() => isLoading = false);
-                            }
+                            final payload = <String, dynamic>{
+                              'endDate': fmt(newEndDate!),
+                              'end_date': fmt(newEndDate!),
+                              if (newStartDate != null) ...{
+                                'startDate': fmt(newStartDate!),
+                                'start_date': fmt(newStartDate!),
+                              },
+                              if (rentCtrl.text.trim().isNotEmpty)
+                                'rent_amount': double.tryParse(rentCtrl.text.trim()),
+                              if (termsCtrl.text.trim().isNotEmpty)
+                                'notes': termsCtrl.text.trim(),
+                            };
+                            
+                            setSheetState(() => isLoading = false); // Pause loader for payment
+                            
+                            PaymentBottomSheet.show(
+                              context: context,
+                              amount: 25.0, // Renewal fee
+                              title: 'Lease Renewal Fee',
+                              subtitle: 'A \$25.00 fee is required to renew this lease.',
+                              type: 'renewal',
+                              onSuccess: () async {
+                                setSheetState(() => isLoading = true);
+                                final messenger = ScaffoldMessenger.of(context);
+                                try {
+                                  await ref.read(landlordProvider.notifier).renewLease(lease.id, payload);
+                                  if (ctx.mounted) {
+                                    Navigator.pop(ctx); // Close renew sheet
+                                    messenger.showSnackBar(
+                                      const SnackBar(content: Text('Lease renewed successfully! ✅'), backgroundColor: Color(0xFF27AE60)),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (ctx.mounted) {
+                                    messenger.showSnackBar(
+                                      SnackBar(content: Text('Error: ${e.toString()}'), backgroundColor: AppColors.error),
+                                    );
+                                  }
+                                } finally {
+                                  if (ctx.mounted) setSheetState(() => isLoading = false);
+                                }
+                              },
+                            );
                           },
 
                     style: ElevatedButton.styleFrom(

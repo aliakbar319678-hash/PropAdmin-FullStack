@@ -121,6 +121,12 @@ export class PropertyService {
     );
     return res.rows;
   }
+
+  static async getUnits(propertyId: string) {
+    const res = await query('SELECT * FROM units WHERE property_id = $1 ORDER BY unit_number ASC', [propertyId]);
+    return res.rows;
+  }
+  
   // Create a new unit for a property
   static async createUnit(propertyId: string, data: any) {
     return withTransaction(async (client) => {

@@ -46,18 +46,18 @@ export class AuthService {
 
   static async login(identifier: string, password: string, username?: string, full_name?: string, phone?: string) {
     const userRes = await query(
-      `SELECT u.id, u.email, u.password_hash, u.kyc_status, up.onboarding_step, u.is_active, u.username, u.display_name, u.phone, up.legal_first_name, up.legal_last_name 
+      `SELECT u.id, u.email, u.password_hash, u.kyc_status, u.is_active, u.username, u.display_name, u.phone, up.legal_first_name, up.legal_last_name, up.avatar_url, up.onboarding_step, up.onboarding_completed 
        FROM users u 
        LEFT JOIN user_profiles up ON u.id = up.user_id 
        WHERE u.email = $1 OR u.username = $1`,
       [identifier]
     );
-    if (userRes.rows.length === 0) throw new AppError('No account found with this email', 404);
+    if (userRes.rows.length === 0) throw new AppError('Invalid credentials', 401);
     const user = userRes.rows[0];
     if (!user.is_active) throw new AppError('Account suspended', 403);
 
     const valid = await bcrypt.compare(password, user.password_hash);
-    if (!valid) throw new AppError('Incorrect password. Please try again.', 401);
+    if (!valid) throw new AppError('Invalid credentials', 401);
 
     const rolesRes = await query('SELECT role FROM user_roles WHERE user_id = $1', [user.id]);
     const roles = rolesRes.rows.map((r: any) => r.role);
@@ -75,11 +75,15 @@ export class AuthService {
         id: user.id,
         email: user.email,
         username: user.username,
+        display_name: user.display_name,
+        first_name: user.legal_first_name || '',
+        last_name: user.legal_last_name || '',
+        avatar_url: user.avatar_url || null,
         roles,
         kycStatus: user.kyc_status,
-        onboardingStep: user.onboarding_step,
+        onboardingStep: user.onboarding_step ?? 0,
       },
-      requiresOnboarding: user.onboarding_step < 5,
+      requiresOnboarding: (user.onboarding_step ?? 0) < 5,
     };
   }
 
@@ -98,21 +102,12 @@ export class AuthService {
   }
 
   static async me(userId: string) {
-    const userRes = await query('SELECT id, email, phone, display_name, username, kyc_status, rejection_reason, region_id FROM users WHERE id = $1', [userId]);
+    const userRes = await query('SELECT id, email, phone, display_name, username, kyc_status, region_id FROM users WHERE id = $1', [userId]);
     if (userRes.rows.length === 0) throw new AppError('User not found', 404);
     const rolesRes = await query('SELECT role, entity_id, is_primary FROM user_roles WHERE user_id = $1', [userId]);
     const profileRes = await query('SELECT * FROM user_profiles WHERE user_id = $1', [userId]);
     const user = userRes.rows[0];
     const prof = profileRes.rows[0] || {};
-    // Also fetch latest rejection_reason from verification_cases if not already on user
-    let rejectionReason = user.rejection_reason || null;
-    if (!rejectionReason) {
-      const vcRes = await query(
-        `SELECT rejection_reason FROM verification_cases WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
-        [userId]
-      );
-      rejectionReason = vcRes.rows[0]?.rejection_reason || null;
-    }
     return {
       ...user,
       first_name: prof.legal_first_name || '',
@@ -121,9 +116,23 @@ export class AuthService {
       phone: user.phone || prof.phone || '',
       roles: rolesRes.rows,
       profile: prof,
-      rejection_reason: rejectionReason,
     };
   }
+
+  static async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    const userRes = await query('SELECT password_hash FROM users WHERE id = $1', [userId]);
+    if (userRes.rows.length === 0) throw new AppError('User not found', 404);
+
+    const user = userRes.rows[0];
+    const valid = await bcrypt.compare(currentPassword, user.password_hash);
+    if (!valid) throw new AppError('Invalid current password', 400);
+
+    const hash = await bcrypt.hash(newPassword, config.bcryptRounds);
+    await query('UPDATE users SET password_hash = $1 WHERE id = $2', [hash, userId]);
+
+    return { message: 'Password changed successfully' };
+  }
+
   static async forgotPassword(email: string) {
     const userRes = await query('SELECT id FROM users WHERE email = $1', [email]);
     if (userRes.rows.length === 0) throw new AppError('User not found', 404);
