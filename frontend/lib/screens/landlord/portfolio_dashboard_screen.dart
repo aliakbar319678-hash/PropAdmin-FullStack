@@ -4,6 +4,7 @@ import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/router/app_navigator.dart';
 import 'package:tenant_and_landlord_application/core/router/app_routes.dart';
 import 'package:tenant_and_landlord_application/provider/landlord_provider.dart';
+import 'package:tenant_and_landlord_application/provider/screens_provider.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_card.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_section_header.dart';
@@ -89,10 +90,10 @@ class _PortfolioHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final userName = ref.watch(landlordProvider.select((s) => s.userName));
-    final avatarUrl = ref.watch(landlordProvider.select((s) => s.userAvatarUrl));
+    final userState = ref.watch(userProfileProvider);
+    final displayName = userState.displayName.isNotEmpty ? userState.displayName : 'Landlord';
+    final avatarUrl = userState.avatarUrl;
     final unread = ref.watch(landlordProvider.select((s) => s.unreadNotifications));
-    final displayName = userName.isNotEmpty ? userName : 'Landlord';
 
     final size = MediaQuery.of(context).size;
     final w = size.width;

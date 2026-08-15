@@ -154,6 +154,19 @@ router.get('/:id/units', optionalAuth, async (req: AuthRequest, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Resubmit Property
+router.post('/:id/resubmit', authenticate, requireRole('landlord', 'property_manager', 'admin'), async (req: AuthRequest, res, next) => {
+  try {
+    const property = await PropertyService.getById(req.params.id);
+    const isAdmin = req.user?.roles?.includes('admin') || req.user?.roles?.includes('super_admin');
+    if (!isAdmin && property.landlord_id !== req.user!.id) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+    await query("UPDATE properties SET verification_status = 'pending', status = 'pending_verification' WHERE id = $1", [req.params.id]);
+    res.json({ success: true, data: { status: 'pending' } });
+  } catch (e) { next(e); }
+});
+
 // Edit Property
 router.put('/:id', authenticate, requireRole('landlord', 'property_manager', 'admin'), async (req: AuthRequest, res, next) => {
   try {

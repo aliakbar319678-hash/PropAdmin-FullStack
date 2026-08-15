@@ -39,19 +39,7 @@ router.get(
   }
 );
 
-// Get lease by ID
-router.get(
-  '/:id',
-  authenticate,
-  async (req: AuthRequest, res, next) => {
-    try {
-      const lease = await LeaseService.getById(req.params.id);
-      res.json({ success: true, data: lease });
-    } catch (e) {
-      next(e);
-    }
-  }
-);
+
 
 // Update lease status
 router.patch(
@@ -104,6 +92,20 @@ router.get(
       next(e);
     }
   },
+);
+
+// Get lease by ID
+router.get(
+  '/:id',
+  authenticate,
+  async (req: AuthRequest, res, next) => {
+    try {
+      const lease = await LeaseService.getById(req.params.id);
+      res.json({ success: true, data: lease });
+    } catch (e) {
+      next(e);
+    }
+  }
 );
 
 // Tenant initiates payment for a lease

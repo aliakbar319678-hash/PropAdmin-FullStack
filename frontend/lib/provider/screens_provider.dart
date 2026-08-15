@@ -221,8 +221,9 @@ class UserProfileNotifier extends StateNotifier<UserProfileState> {
 
       state = state.copyWith(
         id: d['id']?.toString() ?? '',
-        displayName: d['display_name']?.toString() ??
-            '${d['legal_first_name'] ?? ''} ${d['legal_last_name'] ?? ''}'.trim(),
+        displayName: (d['first_name'] != null && d['first_name'].toString().trim().isNotEmpty)
+            ? '${d['first_name']} ${d['last_name'] ?? ''}'.trim()
+            : (d['display_name']?.toString() ?? ''),
         email: d['email']?.toString() ?? '',
         phone: d['phone']?.toString() ?? '',
         avatarUrl: d['avatar_url']?.toString() ?? '',
@@ -238,6 +239,27 @@ class UserProfileNotifier extends StateNotifier<UserProfileState> {
       );
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: _errMsg(e));
+    }
+  }
+
+  Future<void> updateProfile(Map<String, dynamic> data) async {
+    try {
+      await ApiClient().dio.put(ApiConstants.updateProfile, data: data);
+      await loadProfile();
+    } catch (e) {
+      throw Exception(_errMsg(e));
+    }
+  }
+
+  Future<void> uploadAvatar(List<int> bytes, String fileName) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      await ApiClient().dio.post(ApiConstants.uploadsAvatar, data: formData);
+      await loadProfile();
+    } catch (e) {
+      throw Exception(_errMsg(e));
     }
   }
 }

@@ -102,7 +102,7 @@ export class AuthService {
   }
 
   static async me(userId: string) {
-    const userRes = await query('SELECT id, email, phone, display_name, username, kyc_status, region_id FROM users WHERE id = $1', [userId]);
+    const userRes = await query('SELECT id, email, phone, display_name, username, kyc_status, region_id, avatar_url, legal_first_name, legal_last_name FROM users WHERE id = $1', [userId]);
     if (userRes.rows.length === 0) throw new AppError('User not found', 404);
     const rolesRes = await query('SELECT role, entity_id, is_primary FROM user_roles WHERE user_id = $1', [userId]);
     const profileRes = await query('SELECT * FROM user_profiles WHERE user_id = $1', [userId]);
@@ -110,9 +110,9 @@ export class AuthService {
     const prof = profileRes.rows[0] || {};
     return {
       ...user,
-      first_name: prof.legal_first_name || '',
-      last_name: prof.legal_last_name || '',
-      avatar_url: prof.avatar_url || null,
+      first_name: prof.legal_first_name || user.legal_first_name || '',
+      last_name: prof.legal_last_name || user.legal_last_name || '',
+      avatar_url: prof.avatar_url || user.avatar_url || null,
       phone: user.phone || prof.phone || '',
       roles: rolesRes.rows,
       profile: prof,

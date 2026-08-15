@@ -32,7 +32,7 @@ class _VerificationSuccessScreenState extends State<VerificationSuccessScreen> {
 
         if (!mounted) return;
         if (role == 'landlord' || role == 'property_manager') {
-          Navigator.pushReplacementNamed(context, '/landlord_payment');
+          Navigator.pushReplacementNamed(context, '/landlord_home');
         } else if (role == 'vendor') {
           Navigator.pushReplacementNamed(context, '/vendor_home');
         } else {

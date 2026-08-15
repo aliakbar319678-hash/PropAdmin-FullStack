@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tenant_and_landlord_application/provider/landlord_provider.dart';
+import 'package:tenant_and_landlord_application/core/socket_service.dart';
 
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 
@@ -23,6 +24,27 @@ class _PropertyPortfolioScreenState
     Future.microtask(() {
       ref.read(landlordProvider.notifier).loadProperties();
     });
+    final socketService = SocketService();
+    socketService.connect();
+    final socket = socketService.socket;
+    if (socket != null) {
+      socket.on('property-status-changed', _onPropertyStatusChanged);
+    }
+  }
+
+  void _onPropertyStatusChanged(dynamic data) {
+    if (mounted) {
+      ref.read(landlordProvider.notifier).loadProperties();
+    }
+  }
+
+  @override
+  void dispose() {
+    final socket = SocketService().socket;
+    if (socket != null) {
+      socket.off('property-status-changed', _onPropertyStatusChanged);
+    }
+    super.dispose();
   }
 
   Color _approvalColor(String status) {

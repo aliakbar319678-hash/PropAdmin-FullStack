@@ -1,656 +1,498 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:tenant_and_landlord_application/provider/screens_provider.dart';
+import 'package:tenant_and_landlord_application/provider/screens_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
-import 'package:tenant_and_landlord_application/widgets/common/tl_user_avatar.dart';
 
-
-class ProfileScreen extends ConsumerWidget {
+class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final userState = ref.watch(userProfileProvider);
-    final state = ref.watch(profileProvider);
-    final notif = ref.read(profileProvider.notifier);
-    final w = MediaQuery.of(context).size.width;
-    final h = MediaQuery.of(context).size.height;
+  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends ConsumerState<ProfileScreen> {
+  final _formKey = GlobalKey<FormState>();
+  bool _isSaving = false;
+
+  final TextEditingController _firstNameCtrl = TextEditingController();
+  final TextEditingController _lastNameCtrl = TextEditingController();
+  final TextEditingController _phoneCtrl = TextEditingController();
+  final TextEditingController _emailCtrl = TextEditingController();
+
+  XFile? _newAvatar;
+  Uint8List? _newAvatarBytes;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final state = ref.read(userProfileProvider);
+      if (!state.isLoading && state.id.isNotEmpty) {
+        _populateFields(state);
+      }
+    });
+  }
+
+  void _populateFields(UserProfileState state) {
+    _emailCtrl.text = state.email;
+    _phoneCtrl.text = state.phone;
+    final nameParts = state.displayName.split(' ');
+    _firstNameCtrl.text = nameParts.isNotEmpty ? nameParts.first : '';
+    _lastNameCtrl.text = nameParts.length > 1 ? nameParts.sublist(1).join(' ') : '';
+  }
+
+  Future<void> _pickAvatar() async {
+    final ImagePicker picker = ImagePicker();
+    final XFile? image = await picker.pickImage(source: ImageSource.gallery, maxWidth: 800, maxHeight: 800);
+    if (image != null) {
+      final bytes = await image.readAsBytes();
+      setState(() {
+        _newAvatar = image;
+        _newAvatarBytes = bytes;
+      });
+    }
+  }
+
+  Future<void> _saveProfile() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _isSaving = true);
+    final notifier = ref.read(userProfileProvider.notifier);
+
+    try {
+      await notifier.updateProfile({
+        'firstName': _firstNameCtrl.text.trim(),
+        'lastName': _lastNameCtrl.text.trim(),
+        'phoneNumber': _phoneCtrl.text.trim(),
+        'email': _emailCtrl.text.trim(), // It won't update in DB if we don't map it correctly, but let's send it
+        'legal_first_name': _firstNameCtrl.text.trim(),
+        'legal_last_name': _lastNameCtrl.text.trim(),
+        'phone': _phoneCtrl.text.trim(),
+        'display_name': '${_firstNameCtrl.text.trim()} ${_lastNameCtrl.text.trim()}',
+      });
+
+      if (_newAvatarBytes != null && _newAvatar != null) {
+        await notifier.uploadAvatar(_newAvatarBytes!, _newAvatar!.name);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profile updated successfully'), backgroundColor: Color(0xFF27AE60)),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to update: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(userProfileProvider, (UserProfileState? previous, UserProfileState next) {
+      if ((previous == null || previous.isLoading) && !next.isLoading && next.id.isNotEmpty) {
+        _populateFields(next);
+      }
+    });
+
+    final state = ref.watch(userProfileProvider);
+    final size = MediaQuery.of(context).size;
+    final w = size.width;
     final pad = w * 0.05;
+
+    final bool isLandlord = state.roles.contains('landlord') || state.roles.contains('property_manager');
+    final bool isVendor = state.roles.contains('vendor');
+    final bool isTenant = state.roles.contains('tenant') || (!isLandlord && !isVendor);
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
-      body: SafeArea(
-        child: Column(
-          children: [
-            // ── AppBar ───────────────────────────
-            Container(
-              color: AppColors.white,
-              padding: EdgeInsets.symmetric(
-                horizontal: pad,
-                vertical: h * 0.015,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.menu_rounded,
-                    size: w * 0.06,
-                    color: AppColors.textPrimary,
-                  ),
-                  SizedBox(width: w * 0.03),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.apartment_rounded,
-                        size: w * 0.048,
-                        color: AppColors.primary,
-                      ),
-                      SizedBox(width: w * 0.015),
-                      Text(
-                        'T&L',
-                        style: TextStyle(
-                          fontSize: w * 0.046,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  TLUserAvatar(radius: w * 0.048),
-                ],
-              ),
-            ),
-
-            Expanded(
-              child: userState.isLoading
-                  ? const Center(child: CircularProgressIndicator())
-                  : SingleChildScrollView(
-                      padding: EdgeInsets.all(pad),
+      body: state.isLoading && state.id.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : CustomScrollView(
+              slivers: [
+                _buildAppBar(w, state.avatarUrl),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.all(pad),
+                    child: Form(
+                      key: _formKey,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Title + Edit button
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Profile',
-                                style: TextStyle(
-                                  fontSize: w * 0.07,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              ElevatedButton.icon(
-                                onPressed: () async {
-                                  try {
-                                    await ApiClient().dio.put(
-                                      '/users/me/profile',
-                                      data: {
-                                        'smartAlerts': state.smartAlerts,
-                                        'emailReceipts': state.emailReceipts,
-                                        'language': state.language,
-                                      },
-                                    );
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Profile settings saved!')));
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Failed to save profile: $e')));
-                                    }
-                                  }
-                                },
-                                icon: Icon(
-                                  Icons.save_outlined,
-                                  size: w * 0.04,
-                                  color: AppColors.white,
-                                ),
-                                label: Text(
-                                  'Save Profile',
-                                  style: TextStyle(
-                                    fontSize: w * 0.034,
-                                    color: AppColors.white,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: AppColors.primary,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  padding: EdgeInsets.symmetric(
-                                    horizontal: w * 0.04,
-                                    vertical: h * 0.012,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                          _buildAvatarSection(w, state.avatarUrl),
+                          const SizedBox(height: 32),
+                          _SectionTitle(title: 'Personal Information', w: w),
+                          const SizedBox(height: 16),
+                          _buildEditableCard(w),
+                          const SizedBox(height: 32),
+                          
+                          if (isTenant) ...[
+                            _SectionTitle(title: 'Documents', w: w),
+                            const SizedBox(height: 16),
+                            _buildTenantDocuments(w),
+                            const SizedBox(height: 24),
+                            _buildTenantMemos(w),
+                            const SizedBox(height: 32),
+                          ],
 
-                          SizedBox(height: h * 0.02),
+                          if (isLandlord || isVendor) ...[
+                            _SectionTitle(title: 'Settings', w: w),
+                            const SizedBox(height: 16),
+                            _buildBankSettingsCard(w),
+                            const SizedBox(height: 32),
+                          ],
 
-                          // ── Personal Info card ────────
-                          _SectionCard(
-                            icon: Icons.person_outline_rounded,
-                            iconBg: AppColors.secondary.withValues(alpha: 0.12),
-                            iconColor: AppColors.secondary,
-                            title: 'Personal Info',
-                            hasLeftBorder: true,
-                            w: w,
-                            h: h,
-                            child: Column(
-                              children: [
-                                _InfoRow(
-                                  label: 'Full Name',
-                                  value: userState.displayName.isNotEmpty ? userState.displayName : 'Not Provided',
-                                  w: w,
-                                  h: h,
-                                ),
-                                _InfoRow(
-                                  label: 'Email Address',
-                                  value: userState.email.isNotEmpty ? userState.email : 'Not Provided',
-                                  w: w,
-                                  h: h,
-                                ),
-                                _InfoRow(
-                                  label: 'Phone Number',
-                                  value: userState.phone.isNotEmpty ? userState.phone : 'Not Provided',
-                                  w: w,
-                                  h: h,
-                                ),
-                                _InfoRow(
-                                  label: 'Date of Birth',
-                                  value: userState.dateOfBirth.isNotEmpty ? userState.dateOfBirth : 'Not Provided',
-                                  w: w,
-                                  h: h,
-                                  isLast: true,
-                                ),
-                              ],
-                            ),
-                          ),
-
-                    SizedBox(height: h * 0.018),
-
-                    // ── Preferences card ──────────
-                    _SectionCard(
-                      icon: Icons.settings_outlined,
-                      iconBg: AppColors.inputBg,
-                      iconColor: AppColors.textSecondary,
-                      title: 'Preferences',
-                      w: w,
-                      h: h,
-                      child: Column(
-                        children: [
-                          _ToggleRow(
-                            icon: Icons.notifications_outlined,
-                            label: 'Smart Alerts',
-                            value: state.smartAlerts,
-                            onChanged: (_) => notif.toggleSmartAlerts(),
-                            w: w,
-                            h: h,
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          _ToggleRow(
-                            icon: Icons.mail_outline_rounded,
-                            label: 'Email Receipts',
-                            value: state.emailReceipts,
-                            onChanged: (_) => notif.toggleEmailReceipts(),
-                            w: w,
-                            h: h,
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          Padding(
-                            padding: EdgeInsets.symmetric(vertical: h * 0.014),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.language_rounded,
-                                  size: w * 0.045,
-                                  color: AppColors.textSecondary,
-                                ),
-                                SizedBox(width: w * 0.03),
-                                Text(
-                                  'Language',
-                                  style: TextStyle(
-                                    fontSize: w * 0.036,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                const Spacer(),
-                                Text(
-                                  state.language,
-                                  style: TextStyle(
-                                    fontSize: w * 0.036,
-                                    fontWeight: FontWeight.w500,
-                                    color: AppColors.secondary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          GestureDetector(
-                            onTap: () async {
-                              await ApiClient().clearToken();
-                              if (context.mounted) {
-                                Navigator.pushNamedAndRemoveUntil(
-                                  context,
-                                  '/role_selection',
-                                  (route) => false,
-                                );
-                              }
-                            },
-                            behavior: HitTestBehavior.opaque,
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: h * 0.014),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.logout_rounded,
-                                    size: w * 0.045,
-                                    color: AppColors.error,
-                                  ),
-                                  SizedBox(width: w * 0.03),
-                                  Text(
-                                    'Switch Portal / Logout',
-                                    style: TextStyle(
-                                      fontSize: w * 0.036,
-                                      color: AppColors.error,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    size: w * 0.05,
-                                    color: AppColors.error,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          _buildLogoutButton(w),
+                          const SizedBox(height: 40),
                         ],
                       ),
                     ),
-
-                    SizedBox(height: h * 0.018),
-
-                    // ── Documents card ────────────
-                    _SectionCard(
-                      icon: Icons.folder_outlined,
-                      iconBg: AppColors.secondary.withValues(alpha: 0.12),
-                      iconColor: AppColors.secondary,
-                      title: 'Documents',
-                      w: w,
-                      h: h,
-                      child: Column(
-                        children: [
-                          GestureDetector(
-                            onTap: () => Navigator.pushNamed(context, '/tenant_lease'),
-                            behavior: HitTestBehavior.opaque,
-                            child: _DocumentRow(
-                              icon: Icons.description_outlined,
-                              title: 'My Lease Agreement',
-                              subtitle: 'Active',
-                              trailing: Icons.chevron_right_rounded,
-                              w: w,
-                              h: h,
-                            ),
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          GestureDetector(
-                            onTap: () => Navigator.pushNamed(context, '/tenant_pay_rent'),
-                            behavior: HitTestBehavior.opaque,
-                            child: _DocumentRow(
-                              icon: Icons.receipt_outlined,
-                              title: 'Payment History',
-                              subtitle: 'View recent payments',
-                              trailing: Icons.chevron_right_rounded,
-                              w: w,
-                              h: h,
-                            ),
-                          ),
-                          Divider(height: 1, color: AppColors.border),
-                          GestureDetector(
-                            onTap: () => Navigator.pushNamed(context, '/tenant_saved_properties'),
-                            behavior: HitTestBehavior.opaque,
-                            child: _DocumentRow(
-                              icon: Icons.favorite_border_rounded,
-                              title: 'Saved Properties',
-                              subtitle: 'Keep track of homes you like',
-                              trailing: Icons.chevron_right_rounded,
-                              w: w,
-                              h: h,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    SizedBox(height: h * 0.018),
-
-                    // ── Memos card ────────────────
-                    Container(
-                      decoration: BoxDecoration(
-                        color: AppColors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.primary.withValues(alpha: 0.05),
-                            blurRadius: 10,
-                          ),
-                        ],
-                      ),
-                      padding: EdgeInsets.all(pad),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: w * 0.11,
-                            height: w * 0.11,
-                            decoration: BoxDecoration(
-                              color: AppColors.inputBg,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              Icons.note_outlined,
-                              size: w * 0.055,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                          SizedBox(width: w * 0.03),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Memos',
-                                  style: TextStyle(
-                                    fontSize: w * 0.038,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                                Text(
-                                  'Tenant notes, requests,\ncomplaints, and follow-ups',
-                                  style: TextStyle(
-                                    fontSize: w * 0.03,
-                                    color: AppColors.textSecondary,
-                                    height: 1.4,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          OutlinedButton(
-                            onPressed: () { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Opening Memo Editor...'))); },
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: AppColors.secondary,
-                              side: const BorderSide(
-                                color: AppColors.secondary,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: w * 0.03,
-                                vertical: h * 0.008,
-                              ),
-                            ),
-                            child: Text(
-                              '+ Add Memo',
-                              style: TextStyle(
-                                fontSize: w * 0.03,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    SizedBox(height: h * 0.03),
-
-                    // ── Logout Button ──────────────
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: OutlinedButton(
-                        onPressed: () async {
-                          await ApiClient().clearToken();
-                          if (context.mounted) {
-                            Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
-                          }
-                        },
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.error,
-                          side: const BorderSide(color: AppColors.error),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        child: const Text(
-                          'Log Out',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                    ),
-
-                    SizedBox(height: h * 0.03),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
+    );
+  }
+
+  Widget _buildAppBar(double w, String currentAvatar) {
+    return SliverAppBar(
+      expandedHeight: 120,
+      pinned: true,
+      backgroundColor: AppColors.white,
+      elevation: 0,
+      flexibleSpace: FlexibleSpaceBar(
+        titlePadding: EdgeInsets.only(left: w * 0.05, bottom: 16),
+        title: Text(
+          'Profile',
+          style: TextStyle(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.bold,
+            fontSize: 24,
+          ),
         ),
       ),
     );
   }
-}
 
-// ── Section card wrapper ──────────────────────
-class _SectionCard extends StatelessWidget {
-  final IconData icon;
-  final Color iconBg;
-  final Color iconColor;
-  final String title;
-  final Widget child;
-  final bool hasLeftBorder;
-  final double w;
-  final double h;
-
-  const _SectionCard({
-    required this.icon,
-    required this.iconBg,
-    required this.iconColor,
-    required this.title,
-    required this.child,
-    required this.w,
-    required this.h,
-    this.hasLeftBorder = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: AppColors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: hasLeftBorder
-            ? Border(left: BorderSide(color: AppColors.secondary, width: 3))
-            : null,
-        boxShadow: [
-          BoxShadow(color: AppColors.primary.withValues(alpha: 0.05), blurRadius: 10),
-        ],
-      ),
-      padding: EdgeInsets.all(w * 0.045),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget _buildAvatarSection(double w, String currentAvatar) {
+    return Center(
+      child: Stack(
         children: [
-          Row(
-            children: [
-              Container(
-                width: w * 0.1,
-                height: w * 0.1,
-                decoration: BoxDecoration(
-                  color: iconBg,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, size: w * 0.05, color: iconColor),
-              ),
-              SizedBox(width: w * 0.03),
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: w * 0.042,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-            ],
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(color: AppColors.primary.withValues(alpha: 0.1), blurRadius: 15, spreadRadius: 2)
+              ],
+            ),
+            child: CircleAvatar(
+              radius: w * 0.14,
+              backgroundColor: AppColors.secondary.withValues(alpha: 0.1),
+              backgroundImage: _newAvatarBytes != null
+                  ? MemoryImage(_newAvatarBytes!)
+                  : (currentAvatar.isNotEmpty ? NetworkImage(currentAvatar) : null) as ImageProvider?,
+              child: _newAvatarBytes == null && currentAvatar.isEmpty
+                  ? Icon(Icons.person, size: w * 0.12, color: AppColors.secondary)
+                  : null,
+            ),
           ),
-          SizedBox(height: h * 0.015),
-          child,
+          Positioned(
+            bottom: 4,
+            right: 4,
+            child: GestureDetector(
+              onTap: _pickAvatar,
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 3),
+                ),
+                child: const Icon(Icons.edit_rounded, size: 16, color: Colors.white),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
-}
 
-class _InfoRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final double w;
-  final double h;
-  final bool isLast;
+  Widget _buildEditableCard(double w) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: AppColors.primary.withValues(alpha: 0.04), blurRadius: 20, offset: const Offset(0, 4)),
+        ],
+      ),
+      padding: EdgeInsets.all(w * 0.05),
+      child: Column(
+        children: [
+          _buildTextField('First Name', _firstNameCtrl, Icons.person_outline),
+          const SizedBox(height: 16),
+          _buildTextField('Last Name', _lastNameCtrl, Icons.person_outline),
+          const SizedBox(height: 16),
+          _buildTextField('Phone Number', _phoneCtrl, Icons.phone_outlined),
+          const SizedBox(height: 16),
+          _buildTextField('Email Address', _emailCtrl, Icons.email_outlined, readOnly: true),
+          const SizedBox(height: 24),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: _isSaving ? null : _saveProfile,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                elevation: 0,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: _isSaving
+                  ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
+                  : const Text('Save Changes', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-  const _InfoRow({
-    required this.label,
-    required this.value,
-    required this.w,
-    required this.h,
-    this.isLast = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildTextField(String label, TextEditingController ctrl, IconData icon, {bool readOnly = false}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: w * 0.03, color: AppColors.textSecondary),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textSecondary),
         ),
-        SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: w * 0.036,
-            fontWeight: FontWeight.w500,
-            color: AppColors.textPrimary,
+        const SizedBox(height: 8),
+        TextFormField(
+          controller: ctrl,
+          readOnly: readOnly,
+          style: TextStyle(color: readOnly ? AppColors.textHint : AppColors.textPrimary, fontWeight: FontWeight.w500),
+          decoration: InputDecoration(
+            prefixIcon: Icon(icon, color: AppColors.secondary, size: 20),
+            filled: true,
+            fillColor: readOnly ? AppColors.inputBg : AppColors.white,
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppColors.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: AppColors.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: AppColors.primary),
+            ),
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           ),
+          validator: readOnly ? null : (v) => v == null || v.trim().isEmpty ? 'Required' : null,
         ),
-        if (!isLast) ...[SizedBox(height: h * 0.012)],
       ],
     );
   }
-}
 
-
-
-class _ToggleRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final double w;
-  final double h;
-
-  const _ToggleRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.onChanged,
-    required this.w,
-    required this.h,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: h * 0.014),
-      child: Row(
+  Widget _buildTenantDocuments(double w) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: AppColors.primary.withValues(alpha: 0.04), blurRadius: 20, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
         children: [
-          Icon(icon, size: w * 0.045, color: AppColors.textSecondary),
-          SizedBox(width: w * 0.03),
-          Text(
-            label,
-            style: TextStyle(fontSize: w * 0.036, color: AppColors.textPrimary),
+          _ListRow(
+            icon: Icons.description_outlined,
+            title: 'My Lease Agreement',
+            subtitle: 'Active',
+            onTap: () => Navigator.pushNamed(context, '/tenant_lease'),
           ),
-          const Spacer(),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-            activeThumbColor: AppColors.white,
-            activeTrackColor: AppColors.secondary,
-            inactiveThumbColor: AppColors.white,
-            inactiveTrackColor: AppColors.border,
+          Divider(height: 1, color: AppColors.border, indent: w * 0.15),
+          _ListRow(
+            icon: Icons.receipt_long_outlined,
+            title: 'Payment History',
+            subtitle: 'View recent payments',
+            onTap: () => Navigator.pushNamed(context, '/tenant_pay_rent'),
+          ),
+          Divider(height: 1, color: AppColors.border, indent: w * 0.15),
+          _ListRow(
+            icon: Icons.favorite_border_rounded,
+            title: 'Saved Properties',
+            subtitle: 'Homes you liked',
+            onTap: () => Navigator.pushNamed(context, '/tenant_saved_properties'),
           ),
         ],
       ),
     );
   }
+
+  Widget _buildTenantMemos(double w) {
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [AppColors.primary, AppColors.secondary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: AppColors.primary.withValues(alpha: 0.2), blurRadius: 15, offset: const Offset(0, 4)),
+        ],
+      ),
+      padding: EdgeInsets.all(w * 0.05),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.note_alt_outlined, color: Colors.white, size: 28),
+          ),
+          SizedBox(width: w * 0.04),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: const [
+                Text('Memos', style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
+                SizedBox(height: 4),
+                Text('Notes, requests, and follow-ups', style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              ScaffoldMessenger.of(context).clearSnackBars();
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Opening Memo Editor...')));
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: AppColors.primary,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            ),
+            child: const Text('+ Add', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBankSettingsCard(double w) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(color: AppColors.primary.withValues(alpha: 0.04), blurRadius: 20, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: _ListRow(
+        icon: Icons.account_balance_outlined,
+        title: 'Bank Payout Settings',
+        subtitle: 'Manage how you receive funds',
+        onTap: () => Navigator.pushNamed(context, '/landlord_payout_settings'),
+      ),
+    );
+  }
+
+  Widget _buildLogoutButton(double w) {
+    return SizedBox(
+      width: double.infinity,
+      height: 54,
+      child: OutlinedButton.icon(
+        onPressed: () async {
+          await ApiClient().clearToken();
+          if (context.mounted) {
+            Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
+          }
+        },
+        icon: const Icon(Icons.logout_rounded, size: 20),
+        label: const Text('Log Out', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.error,
+          side: const BorderSide(color: AppColors.error, width: 1.5),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        ),
+      ),
+    );
+  }
 }
 
-class _DocumentRow extends StatelessWidget {
+class _SectionTitle extends StatelessWidget {
+  final String title;
+  final double w;
+  const _SectionTitle({required this.title, required this.w});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        color: AppColors.textPrimary,
+      ),
+    );
+  }
+}
+
+class _ListRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final IconData trailing;
-  final double w;
-  final double h;
+  final VoidCallback onTap;
 
-  const _DocumentRow({
+  const _ListRow({
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.trailing,
-    required this.w,
-    required this.h,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.symmetric(vertical: h * 0.014),
-      child: Row(
-        children: [
-          Icon(icon, size: w * 0.05, color: AppColors.textSecondary),
-          SizedBox(width: w * 0.03),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    fontSize: w * 0.036,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    fontSize: w * 0.028,
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.secondary.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Icon(icon, color: AppColors.secondary, size: 22),
             ),
-          ),
-          Icon(trailing, size: w * 0.055, color: AppColors.textSecondary),
-        ],
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                  const SizedBox(height: 2),
+                  Text(subtitle, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.textHint, size: 24),
+          ],
+        ),
       ),
     );
   }

@@ -6,9 +6,10 @@ import 'package:tenant_and_landlord_application/provider/landlord_provider.dart'
 import 'package:tenant_and_landlord_application/screens/landlord/portfolio_dashboard_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/property_portfolio_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/tenant_directory_screen.dart';
-import 'package:tenant_and_landlord_application/screens/landlord/maintenance_dashboard_screen.dart';
-import 'package:tenant_and_landlord_application/screens/landlord/landlord_profile_screen.dart';
+import 'package:tenant_and_landlord_application/screens/landlord/landlord_applications_screen.dart';
+import 'package:tenant_and_landlord_application/screens/profile_screen.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
+import 'package:tenant_and_landlord_application/widgets/common/tl_bottom_navigation_bar.dart';
 
 class LandlordShell extends ConsumerStatefulWidget {
   final int initialIndex;
@@ -26,8 +27,8 @@ class _LandlordShellState extends ConsumerState<LandlordShell> {
     PortfolioDashboardScreen(),
     PropertyPortfolioScreen(),
     TenantDirectoryScreen(),
-    MaintenanceDashboardScreen(),
-    LandlordProfileScreen(),
+    LandlordApplicationsScreen(),
+    ProfileScreen(),
   ];
 
   Timer? _statusTimer;

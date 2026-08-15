@@ -167,24 +167,9 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
       }
 
       if (mounted) {
-        PaymentBottomSheet.show(
-          context: context,
-          amount: 9.99,
-          title: 'Listing Fee',
-          subtitle: 'Pay a one-time listing fee to publish this property.',
-          type: 'listing',
-          propertyId: _createdPropertyId,
-          onSuccess: () {
-            if (mounted) setState(() => _currentStep = 1);
-          },
-          onCancel: () {
-            if (mounted) {
-              Navigator.pop(context); // Exit the add property flow
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Property saved as draft. Please pay listing fee to publish.')),
-              );
-            }
-          },
+        setState(() => _currentStep = 1);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Property added successfully!')),
         );
       }
     } catch (e) {
@@ -198,11 +183,17 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
 
   Future<void> _submitUnit() async {
     if (_skipUnit) {
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Property created successfully! You can add units later.'),
+          backgroundColor: Color(0xFF27AE60),
+        ));
+        Navigator.pop(context);
+      }
       return;
     }
     if (_unitNumberCtrl.text.trim().isEmpty) {
-      _showError('Please enter a unit number or tap "Skip".');
+      _showError('Please enter a unit number.');
       return;
     }
     if (_unitRentCtrl.text.trim().isEmpty) {
@@ -501,8 +492,12 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                           _postalCtrl.text = res['postal']!;
                         }
                         if (res['country'] != null && res['country']!.isNotEmpty) {
-                          if (CountryData.countries.containsKey(res['country'])) {
-                            _countryCode = res['country']!;
+                          final cName = res['country']!;
+                          final match = CountryData.countries.entries.where(
+                            (e) => e.key == cName || e.value.toLowerCase() == cName.toLowerCase()
+                          );
+                          if (match.isNotEmpty) {
+                            _countryCode = match.first.key;
                           }
                         }
                       });
@@ -818,41 +813,59 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
         const SizedBox(height: 24),
 
         // Buttons
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton(
-                onPressed: () {
-                  setState(() => _skipUnit = true);
-                  _submitUnit();
-                },
-                style: OutlinedButton.styleFrom(
-                  side: const BorderSide(color: AppColors.border),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+        if (['apartment', 'commercial'].contains(_selectedType))
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () {
+                    setState(() => _skipUnit = true);
+                    _submitUnit();
+                  },
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: AppColors.border),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  child: const Text('Skip for Now', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
                 ),
-                child: const Text('Skip for Now', style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              flex: 2,
-              child: ElevatedButton(
-                onPressed: _isAddingUnit ? null : _submitUnit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primary,
-                  foregroundColor: AppColors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  elevation: 2,
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: _isAddingUnit ? null : _submitUnit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primary,
+                    foregroundColor: AppColors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    elevation: 2,
+                  ),
+                  child: _isAddingUnit
+                      ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                      : const Text('Add Unit & Finish', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
-                child: _isAddingUnit
-                    ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
-                    : const Text('Add Unit & Finish', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
               ),
+            ],
+          )
+        else
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton(
+              onPressed: _isAddingUnit ? null : _submitUnit,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                elevation: 2,
+              ),
+              child: _isAddingUnit
+                  ? const SizedBox(height: 22, width: 22, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5))
+                  : const Text('Add Unit & Finish', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
             ),
-          ],
-        ),
+          ),
         const SizedBox(height: 40),
       ],
     );

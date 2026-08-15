@@ -68,7 +68,7 @@ import 'package:tenant_and_landlord_application/screens/landlord/add_property_sc
 import 'package:tenant_and_landlord_application/screens/landlord/edit_property_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/lease_detail_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_applications_screen.dart';
-import 'package:tenant_and_landlord_application/screens/landlord/landlord_profile_screen.dart';
+
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_payout_settings_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_chatbot_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/screening_detail_screen.dart';
@@ -146,7 +146,7 @@ class AppRouter {
         AppRoutes.landlordJobChat: (_) => const JobChatRoomScreen(),
         AppRoutes.landlordLeaseManagement: (_) => const LeaseManagementScreen(),
         AppRoutes.landlordFinancialOverview: (_) => const FinancialOverviewScreen(),
-        AppRoutes.landlordProfile: (_) => const LandlordProfileScreen(),
+
         AppRoutes.landlordAiAssistant: (_) => const AISmartAssistantScreen(),
         AppRoutes.landlordAddProperty: (_) => const AddPropertyScreen(),
         AppRoutes.landlordEditProperty: (_) => const EditPropertyScreen(),

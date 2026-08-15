@@ -47,12 +47,34 @@ const memoryUpload = multer({ storage: multer.memoryStorage(), limits: { fileSiz
 // --- Generic Local Upload Route (accepts admin key OR JWT) ---
 router.post('/generic', adminOrJwtAuth, localUpload.single('file'), (req: AuthRequest, res) => {
   if (!req.file) return res.status(400).json({ success: false, message: 'No file uploaded or invalid file type' });
-  // Generate public URL - use the full absolute URL so Laravel can display it
+  // Generate public URL
   const host = req.get('host') || 'localhost:5000';
   const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
   const url = `${protocol}://${host}/uploads/${req.file.filename}`;
   res.json({ success: true, data: { url, filename: req.file.filename } });
 });
+
+import { query } from '../db';
+
+// --- Avatar Upload Route ---
+router.post('/avatar', authenticate, localUpload.single('file'), async (req: AuthRequest, res, next) => {
+  try {
+    if (!req.file) throw new AppError('No file uploaded', 400);
+    const host = req.get('host') || 'localhost:5000';
+    const protocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+    const url = `${protocol}://${host}/uploads/${req.file.filename}`;
+    
+    // Update the database
+    await query(`
+      INSERT INTO user_profiles (user_id, avatar_url) 
+      VALUES ($1, $2)
+      ON CONFLICT (user_id) DO UPDATE SET avatar_url = EXCLUDED.avatar_url, updated_at = NOW()
+    `, [req.user!.id, url]);
+
+    res.json({ success: true, data: { url } });
+  } catch (e) { next(e); }
+});
+
 
 router.post('/property/:id/image', authenticate, memoryUpload.single('file'), async (req: AuthRequest, res, next) => {
   try {

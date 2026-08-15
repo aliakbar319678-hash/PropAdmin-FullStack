@@ -12,9 +12,17 @@ export class FinanceService {
     else dateFilter = `1=1`;
 
     let ownerFilter = '';
-    if (role === 'landlord') ownerFilter = 'landlord_id = $1';
-    else if (role === 'tenant') ownerFilter = 'tenant_id = $1';
-    else ownerFilter = '1=1';
+    let recentOwnerFilter = '';
+    if (role === 'landlord') {
+      ownerFilter = 'property_id IN (SELECT id FROM properties WHERE landlord_id = $1)';
+      recentOwnerFilter = 'rp.property_id IN (SELECT id FROM properties WHERE landlord_id = $1)';
+    } else if (role === 'tenant') {
+      ownerFilter = 'tenant_id = $1';
+      recentOwnerFilter = 'rp.tenant_id = $1';
+    } else {
+      ownerFilter = '1=1';
+      recentOwnerFilter = '1=1';
+    }
 
     const collectedRes = await query(
       `SELECT COALESCE(SUM(amount_paid), 0) as total FROM rent_payments WHERE ${ownerFilter} AND ${dateFilter} AND status = 'paid'`,
@@ -38,7 +46,7 @@ export class FinanceService {
        JOIN users u ON u.id = rp.tenant_id
        JOIN units un ON un.id = rp.unit_id
        JOIN properties p ON p.id = rp.property_id
-       WHERE ${ownerFilter}
+       WHERE ${recentOwnerFilter}
        ORDER BY rp.created_at DESC LIMIT 10`,
       [userId]
     );

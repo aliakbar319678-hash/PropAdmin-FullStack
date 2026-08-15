@@ -56,6 +56,7 @@ const httpServer = createServer(app);
 const io = new SocketIOServer(httpServer, {
   cors: { origin: allowedOrigins, credentials: true }
 });
+app.set('io', io);
 
 function buildSwaggerSpec() {
   const mountedRouters = [

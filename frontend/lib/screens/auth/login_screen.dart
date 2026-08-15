@@ -6,6 +6,7 @@ import 'package:tenant_and_landlord_application/core/api_constants.dart';
 import 'package:tenant_and_landlord_application/core/router/app_navigator.dart';
 import 'package:tenant_and_landlord_application/core/router/app_routes.dart';
 import 'package:tenant_and_landlord_application/provider/auth_provider.dart';
+import 'package:tenant_and_landlord_application/provider/screens_provider.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_input_field.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_primary_button.dart';
@@ -281,6 +282,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   }
                                 } catch (_) {}
 
+                                // Refresh global profile provider
+                                ref.read(userProfileProvider.notifier).loadProfile();
+
                                 if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).clearSnackBars();
 
@@ -292,14 +296,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   if (role == 'vendor') {
                                     AppNavigator.pushNamedAndRemoveUntil(context, AppRoutes.vendorHome, (r) => false);
                                   } else if (role == 'landlord' || role == 'property_manager') {
-                                    final storage = const FlutterSecureStorage();
-                                    final hasPaidStr = await storage.read(key: 'has_paid_setup');
-                                    if (!context.mounted) return;
-                                    if (hasPaidStr == 'true') {
-                                      AppNavigator.pushNamedAndRemoveUntil(context, AppRoutes.landlordHome, (r) => false);
-                                    } else {
-                                      AppNavigator.pushNamedAndRemoveUntil(context, AppRoutes.landlordPayment, (r) => false);
-                                    }
+                                    AppNavigator.pushNamedAndRemoveUntil(context, AppRoutes.verificationSuccess, (r) => false);
                                   } else {
                                     AppNavigator.pushNamedAndRemoveUntil(context, AppRoutes.home, (r) => false);
                                   }

@@ -3,6 +3,7 @@ import { AdminService } from '../services/admin.service';
 import { authenticate, AuthRequest, requireRole } from '../middleware/auth';
 import { adminOrJwtAuth } from '../middleware/adminKey';
 import { query } from '../db';
+import { emitToUser } from '../websocket/socket.handlers';
 
 const router = Router();
 
@@ -51,11 +52,16 @@ router.post('/verification-queue/:id/reject', adminOrJwtAuth, async (req: AuthRe
 
 router.post('/properties/:id/approve', adminOrJwtAuth, async (req: AuthRequest, res, next) => {
   try {
+    const propertyRes = await query(`SELECT landlord_id FROM properties WHERE id = $1`, [req.params.id]);
+    const landlordId = propertyRes.rows.length ? propertyRes.rows[0].landlord_id : null;
+    
     if (req.body.resubmit) {
       await query("UPDATE properties SET verification_status = 'pending', status = 'pending_verification' WHERE id = $1", [req.params.id]);
+      if (landlordId && req.app.get('io')) emitToUser(req.app.get('io'), landlordId, 'property-status-changed', { propertyId: req.params.id, status: 'pending' });
       res.json({ success: true, data: { status: 'pending' } });
     } else {
       await query("UPDATE properties SET verification_status = 'approved', status = 'active' WHERE id = $1", [req.params.id]);
+      if (landlordId && req.app.get('io')) emitToUser(req.app.get('io'), landlordId, 'property-status-changed', { propertyId: req.params.id, status: 'approved' });
       res.json({ success: true, data: { status: 'approved' } });
     }
   } catch (e) { next(e); }
@@ -63,14 +69,22 @@ router.post('/properties/:id/approve', adminOrJwtAuth, async (req: AuthRequest, 
 
 router.post('/properties/:id/reject', adminOrJwtAuth, async (req: AuthRequest, res, next) => {
   try {
-    const reason = req.body.reason || req.body.notes || 'No reason provided';
+    const reason = req.body.reason || req.body.notes || req.body.rejectionReason || req.body.rejection_reason || 'No reason provided';
     const entry = JSON.stringify([{ reason, rejected_at: new Date().toISOString() }]);
     await query(
       `UPDATE properties SET verification_status = 'rejected', status = 'inactive',
-       rejection_history = COALESCE(rejection_history, '[]'::jsonb) || $1::jsonb
-       WHERE id = $2`,
-      [entry, req.params.id]
+       rejection_reason = $1,
+       rejection_history = COALESCE(rejection_history, '[]'::jsonb) || $2::jsonb
+       WHERE id = $3`,
+      [reason, entry, req.params.id]
     );
+
+    const propertyRes = await query(`SELECT landlord_id FROM properties WHERE id = $1`, [req.params.id]);
+    const landlordId = propertyRes.rows.length ? propertyRes.rows[0].landlord_id : null;
+    if (landlordId && req.app.get('io')) {
+      emitToUser(req.app.get('io'), landlordId, 'property-status-changed', { propertyId: req.params.id, status: 'rejected' });
+    }
+
     res.json({ success: true, data: { status: 'rejected' } });
   } catch (e) { next(e); }
 });

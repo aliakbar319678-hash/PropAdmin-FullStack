@@ -318,34 +318,16 @@ class _LandlordPropertyDetailsScreenState
                             SizedBox(
                               width: double.infinity,
                               child: ElevatedButton.icon(
-                                onPressed: () async {
-                                  try {
-                                    await notifier.resubmitProperty(property.id);
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Property resubmitted successfully!'), backgroundColor: Colors.green));
-                                    }
-                                  } catch (e) {
-                                    if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e'), backgroundColor: AppColors.error));
-                                    }
-                                  }
+                                onPressed: () {
+                                  Navigator.pushNamed(context, '/landlord_edit_property', arguments: property);
                                 },
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: property.verificationStatus == 'needs_revision' ? Colors.orange.shade600 : AppColors.error,
                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                                   padding: const EdgeInsets.symmetric(vertical: 12),
                                 ),
-                                icon: const Icon(Icons.refresh_rounded, color: Colors.white, size: 16),
-                                label: const Text('Quick Resubmit Appeal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            SizedBox(
-                              width: double.infinity,
-                              child: TextButton.icon(
-                                onPressed: () => Navigator.pushNamed(context, '/landlord_edit_property', arguments: property),
-                                icon: const Icon(Icons.edit_rounded, color: AppColors.textSecondary, size: 16),
-                                label: const Text('Edit Property Details first', style: TextStyle(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+                                icon: const Icon(Icons.edit_document, color: Colors.white, size: 16),
+                                label: const Text('Edit & Resubmit Appeal', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                               ),
                             ),
                           ],

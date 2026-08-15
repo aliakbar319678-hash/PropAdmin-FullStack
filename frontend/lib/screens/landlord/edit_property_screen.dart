@@ -32,6 +32,12 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   final Set<String> _selectedAmenities = {};
   bool _isSubmitting = false;
 
+  bool _requireNameChange = false;
+  bool _requireDescChange = false;
+  bool _requirePriceChange = false;
+  bool _requireAddressChange = false;
+  bool _requireImageChange = false;
+
   final _houseBedsCtrl = TextEditingController();
   final _houseBathsCtrl = TextEditingController();
   final _houseSqftCtrl = TextEditingController();
@@ -76,6 +82,15 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
       final arg = ModalRoute.of(context)?.settings.arguments;
       if (arg is Property) {
         _property = arg;
+        
+        if (_property.verificationStatus == 'rejected' || _property.verificationStatus == 'needs_revision') {
+          final r = _property.rejectionReason?.toLowerCase() ?? '';
+          if (r.contains('name') || r.contains('title')) _requireNameChange = true;
+          if (r.contains('desc') || r.contains('detail') || r.contains('info')) _requireDescChange = true;
+          if (r.contains('price') || r.contains('rent') || r.contains('amount')) _requirePriceChange = true;
+          if (r.contains('address') || r.contains('location') || r.contains('city')) _requireAddressChange = true;
+          if (r.contains('image') || r.contains('photo') || r.contains('picture') || r.contains('pic')) _requireImageChange = true;
+        }
         _nameCtrl.text = _property.name;
         _descCtrl.text = _property.description;
         _priceCtrl.text = _property.monthlyRent > 0 ? _property.monthlyRent.toStringAsFixed(0) : '';
@@ -167,6 +182,27 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   Future<void> _submitEdit() async {
     if (!_formKey.currentState!.validate()) return;
 
+    if (_requireNameChange && _nameCtrl.text.trim() == _property.name) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please update the Property Name as requested by Admin.'), backgroundColor: AppColors.error));
+      return;
+    }
+    if (_requireDescChange && _descCtrl.text.trim() == _property.description) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please update the Description as requested by Admin.'), backgroundColor: AppColors.error));
+      return;
+    }
+    if (_requirePriceChange && (_priceCtrl.text.trim() == (_property.monthlyRent > 0 ? _property.monthlyRent.toStringAsFixed(0) : ''))) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please update the Price as requested by Admin.'), backgroundColor: AppColors.error));
+      return;
+    }
+    if (_requireAddressChange && _addressCtrl.text.trim() == (_property.address.split(', ').isNotEmpty ? _property.address.split(', ')[0] : '')) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please update the Address as requested by Admin.'), backgroundColor: AppColors.error));
+      return;
+    }
+    if (_requireImageChange && _pickedImageBytes == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please upload a new Image as requested by Admin.'), backgroundColor: AppColors.error));
+      return;
+    }
+
     final isApproved = _property.verificationStatus == 'approved';
 
     // If the property is live (approved), warn the landlord it needs re-approval
@@ -245,11 +281,11 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
         if (metadata.isNotEmpty) 'metadata': metadata,
       };
 
-      if (isApproved) {
-        // Approved property: edit + send back to admin for re-approval
+      if (isApproved || _property.verificationStatus == 'rejected' || _property.verificationStatus == 'needs_revision') {
+        // Edit + send back to admin for re-approval
         await notifier.submitPropertyEditForApproval(_property.id, payload);
       } else {
-        // Non-approved property: just update directly
+        // Pending: just update, no need to touch status.
         await notifier.updateProperty(_property.id, payload);
       }
 
@@ -372,6 +408,37 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (_property.verificationStatus == 'rejected' || _property.verificationStatus == 'needs_revision')
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: AppColors.error.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.error.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.error_outline, color: AppColors.error, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Admin Revision Required', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.bold, fontSize: 14)),
+                            const SizedBox(height: 4),
+                            Text(
+                              _property.rejectionReason ?? 'Please update the requested fields before resubmitting.',
+                              style: const TextStyle(color: AppColors.error, fontSize: 13, height: 1.4),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
               // Image Upload Card
               _sectionCard(
                 title: 'Property Image',
