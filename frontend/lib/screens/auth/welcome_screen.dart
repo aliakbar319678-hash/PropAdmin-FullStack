@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tenant_and_landlord_application/core/router/app_navigator.dart';
+import 'package:tenant_and_landlord_application/provider/auth_provider.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_primary_button.dart';
 
-class WelcomeScreen extends ConsumerWidget {
+class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
     final w = size.width;
     final h = size.height;
@@ -20,7 +22,7 @@ class WelcomeScreen extends ConsumerWidget {
         elevation: 0,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary),
-          onPressed: () => Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (r) => false),
+          onPressed: () => AppNavigator.toRoleSelection(context),
         ),
       ),
       body: SafeArea(
@@ -61,7 +63,6 @@ class WelcomeScreen extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(20),
                   child: Stack(
                     children: [
-                      // Hero image
                       Container(
                         width: double.infinity,
                         height: h * 0.36,
@@ -75,8 +76,6 @@ class WelcomeScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-
-                      // Verified badge — bottom left
                       Positioned(
                         bottom: 14,
                         left: 14,
@@ -174,9 +173,7 @@ class WelcomeScreen extends ConsumerWidget {
                 // ── Login Button ─────────────────────────
                 TLPrimaryButton(
                   label: 'Login',
-                  onTap: () {
-                    Navigator.pushNamed(context, '/login');
-                  },
+                  onTap: () => AppNavigator.toLogin(context),
                 ),
 
                 SizedBox(height: h * 0.015),
@@ -185,24 +182,30 @@ class WelcomeScreen extends ConsumerWidget {
                 TLPrimaryButton(
                   label: 'Sign Up',
                   outlined: true,
-                  onTap: () {
-                    Navigator.pushNamed(context, '/register');
-                  },
+                  onTap: () => AppNavigator.toRegister(context),
                 ),
 
-                // ── Guest Button ─────────────────────────
-                TextButton.icon(
-                  onPressed: () {
-                    Navigator.pushReplacementNamed(context, '/home');
+                // ── Guest Button with Fine-Grained Consumer ────────────────
+                Consumer(
+                  builder: (context, ref, _) {
+                    final role = ref.watch(registerProvider.select((s) => s.selectedRole)).toLowerCase();
+                    if (role != 'tenant') return const SizedBox.shrink();
+
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 8.0),
+                      child: TextButton.icon(
+                        onPressed: () => AppNavigator.toTenantHome(context),
+                        icon: const Icon(Icons.travel_explore_rounded, color: AppColors.textSecondary, size: 20),
+                        label: const Text(
+                          'Explore Properties as Guest',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    );
                   },
-                  icon: const Icon(Icons.travel_explore_rounded, color: AppColors.textSecondary, size: 20),
-                  label: const Text(
-                    'Explore Properties as Guest',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
                 ),
 
                 SizedBox(height: h * 0.04),

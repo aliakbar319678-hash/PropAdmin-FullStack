@@ -3,11 +3,11 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
+import path from 'path';
 import { createServer } from 'http';
 import { Server as SocketIOServer } from 'socket.io';
 import swaggerJsdoc from 'swagger-jsdoc';
 import swaggerUi from 'swagger-ui-express';
-
 import { config } from './config';
 import { pool, initPostGIS, query } from './db';
 import { errorHandler } from './middleware/errorHandler';
@@ -200,23 +200,23 @@ app.use(helmet({
 }));
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(compression());
+
+// Raw body for Stripe webhooks (must be before express.json)
+app.use('/api/v1/webhooks/stripe', express.raw({ type: 'application/json' }));
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
-import path from 'path';
 app.use('/uploads', express.static(path.join(__dirname, '../public/uploads')));
 app.use(requestLogger);
 
 // Rate limiting
 const apiLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: config.nodeEnv === 'production' ? 100 : 10000,
   standardHeaders: true,
   legacyHeaders: false,
 });
 app.use(`/api/${config.apiVersion}`, apiLimiter);
-
-// Raw body for Stripe webhooks (must be before express.json)
-app.use('/api/v1/webhooks/stripe', express.raw({ type: 'application/json' }));
 
 // Health check
 app.get('/health', async (req, res) => {
@@ -253,36 +253,6 @@ app.use(`/api/${config.apiVersion}/staff`, staffRouter);
 app.use(`/api/${config.apiVersion}/tickets`, ticketRouter);
 app.use(`/api/${config.apiVersion}/settings`, platformRouter);
 app.use(`/api/${config.apiVersion}/payments`, paymentRouter);
-
-app.post(`/api/${config.apiVersion}/test-live-charge`, async (req, res) => {
-  try {
-    const Stripe = require('stripe');
-    const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
-    const { token } = req.body;
-    
-    const charge = await stripe.charges.create({
-      amount: 100, // $1.00
-      currency: 'usd',
-      source: token,
-      description: 'Real-time Test Charge for proper working validation'
-    });
-    
-    // Log to dashboard DB
-    const { query } = require('./db');
-    // Get a dummy payer (admin) just to satisfy foreign keys if needed
-    const adminRes = await query(`SELECT id FROM users WHERE role = 'super_admin' LIMIT 1`);
-    const adminId = adminRes.rows[0]?.id || null;
-    
-    await query(`
-      INSERT INTO transactions (id, payer_id, payee_id, type, amount, currency, status, gateway, gateway_transaction_id, metadata)
-      VALUES (gen_random_uuid(), $1, $1, 'application_fee', 1.00, 'usd', 'completed', 'stripe', $2, $3)
-    `, [adminId, charge.id, JSON.stringify({ note: 'Manual Live Test', is_test: true })]);
-    
-    res.json({ success: true, message: 'Card successfully charged in real time!', charge });
-  } catch (error: any) {
-    res.status(400).json({ success: false, message: error.message });
-  }
-});
 app.use(`/api/${config.apiVersion}/applications`, applicationRouter);
 app.use(`/api/${config.apiVersion}/jobs`, jobRouter);
 

@@ -14,12 +14,18 @@ export class AppError extends Error {
 }
 
 export const errorHandler = (err: any, req: Request, res: Response, next: NextFunction) => {
-  const statusCode = err.statusCode || 500;
-  const message = err.isOperational ? err.message : 'Internal server error';
+  let statusCode = err.statusCode || 500;
+  let message = err.isOperational ? err.message : 'Internal server error';
+
+  // Prevent Stripe 401 (Invalid API Key) from causing frontend JWT logout
+  if (statusCode === 401 && err.type && err.type.startsWith('Stripe')) {
+    statusCode = 400;
+    message = 'Payment Gateway Configuration Error: Invalid API Key. Please configure real keys.';
+  }
 
   if (config.nodeEnv === 'development') {
     console.error(err);
-    return res.status(statusCode).json({ error: message, stack: err.stack });
+    return res.status(statusCode).json({ error: message, stack: err.stack, details: err.message });
   }
 
   res.status(statusCode).json({ error: message });

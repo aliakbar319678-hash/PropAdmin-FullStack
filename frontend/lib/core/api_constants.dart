@@ -1,7 +1,7 @@
 class ApiConstants {
   // ── Base URL ────────────────────────────────────────────────────────────────
-  static const String baseUrl = 'http://192.168.1.52:5000/api/v1';
-  static const String socketUrl = 'http://192.168.1.52:5000';
+  static const String baseUrl = 'http://192.168.1.105:5000/api/v1';
+  static const String socketUrl = 'http://192.168.1.105:5000';
 
   // ── Auth ────────────────────────────────────────────────────────────────────
   static const String login = '/auth/login';

@@ -189,6 +189,7 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
       }
     }
 
+    if (!mounted) return;
     setState(() => _isLoading = true);
     final messenger  = ScaffoldMessenger.of(context);
     final navigator  = Navigator.of(context);

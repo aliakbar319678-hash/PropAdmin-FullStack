@@ -1,27 +1,29 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+import 'package:tenant_and_landlord_application/core/router/app_navigator.dart';
+import 'package:tenant_and_landlord_application/core/router/app_routes.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_primary_button.dart';
 import 'package:tenant_and_landlord_application/provider/auth_provider.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
 
+final roleSelectionProvider = StateProvider<String?>((ref) => null);
+final roleSelectionLoadingProvider = StateProvider<bool>((ref) => true);
+
 class RoleSelectionScreen extends ConsumerStatefulWidget {
   const RoleSelectionScreen({super.key});
 
   @override
-  ConsumerState<RoleSelectionScreen> createState() =>
-      _RoleSelectionScreenState();
+  ConsumerState<RoleSelectionScreen> createState() => _RoleSelectionScreenState();
 }
 
 class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
-  String? _selectedRole; // 'tenant', 'landlord', or 'vendor'
-  bool _isLoading = true;
-
   @override
   void initState() {
     super.initState();
-    _checkToken();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _checkToken());
   }
 
   Future<void> _checkToken() async {
@@ -43,60 +45,55 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
           }
           kycStatus = data['kyc_status'] ?? 'unverified';
 
-          if (mounted) {
-            if (role == 'landlord' || role == 'property_manager') {
-              if (kycStatus == 'verified' || kycStatus == 'approved') {
-                Navigator.pushReplacementNamed(context, '/verification_success');
-              } else if (kycStatus == 'rejected') {
-                Navigator.pushReplacementNamed(context, '/account_status');
-              } else if (kycStatus == 'reviewing') {
-                Navigator.pushReplacementNamed(context, '/landlord_pending_approval');
-              } else {
-                Navigator.pushReplacementNamed(context, '/landlord_onboarding');
-              }
-            } else if (role == 'vendor') {
-              if (kycStatus == 'verified' || kycStatus == 'approved') {
-                Navigator.pushReplacementNamed(context, '/vendor_home');
-              } else if (kycStatus == 'rejected') {
-                Navigator.pushReplacementNamed(context, '/account_status');
-              } else if (kycStatus == 'reviewing' || kycStatus == 'in_review') {
-                Navigator.pushReplacementNamed(context, '/account_status');
-              } else {
-                Navigator.pushReplacementNamed(context, '/vendor_onboarding');
-              }
-            } else {
-              final profile = data['profile'] ?? {};
-              final bool onboardingCompleted = profile['onboarding_completed'] ?? false;
-              final int onboardingStep = profile['onboarding_step'] ?? 1;
+          if (!mounted) return;
 
-              if (!onboardingCompleted && onboardingStep < 5) {
-                Navigator.pushReplacementNamed(context, '/basic_profile');
+          if (role == 'landlord' || role == 'property_manager') {
+            if (kycStatus == 'verified' || kycStatus == 'approved') {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.verificationSuccess);
+            } else if (kycStatus == 'rejected') {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.accountStatus);
+            } else if (kycStatus == 'reviewing') {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.landlordPendingApproval);
+            } else {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.landlordOnboarding);
+            }
+          } else if (role == 'vendor') {
+            if (kycStatus == 'verified' || kycStatus == 'approved') {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.vendorHome);
+            } else if (kycStatus == 'rejected' || kycStatus == 'reviewing' || kycStatus == 'in_review') {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.accountStatus);
+            } else {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.vendorOnboarding);
+            }
+          } else {
+            final profile = data['profile'] ?? {};
+            final bool onboardingCompleted = profile['onboarding_completed'] ?? false;
+            final int onboardingStep = profile['onboarding_step'] ?? 1;
+
+            if (!onboardingCompleted && onboardingStep < 5) {
+              AppNavigator.pushReplacementNamed(context, AppRoutes.basicProfile);
+            } else {
+              if (kycStatus == 'verified' || kycStatus == 'approved') {
+                AppNavigator.pushReplacementNamed(context, AppRoutes.home);
               } else {
-                if (kycStatus == 'verified' || kycStatus == 'approved') {
-                  Navigator.pushReplacementNamed(context, '/home');
-                } else if (kycStatus == 'rejected') {
-                  Navigator.pushReplacementNamed(context, '/account_status');
-                } else if (kycStatus == 'reviewing' || kycStatus == 'pending' || kycStatus == 'in_review') {
-                  Navigator.pushReplacementNamed(context, '/account_status');
-                } else {
-                  Navigator.pushReplacementNamed(context, '/account_status');
-                }
+                AppNavigator.pushReplacementNamed(context, AppRoutes.accountStatus);
               }
             }
           }
         }
       } catch (e) {
-        // Token invalid or network error, stop loading
-        if (mounted) setState(() => _isLoading = false);
+        if (mounted) ref.read(roleSelectionLoadingProvider.notifier).state = false;
       }
     } else {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) ref.read(roleSelectionLoadingProvider.notifier).state = false;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
+    final isLoading = ref.watch(roleSelectionLoadingProvider);
+
+    if (isLoading) {
       return const Scaffold(
         backgroundColor: AppColors.scaffoldBg,
         body: Center(
@@ -120,10 +117,9 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
             children: [
               SizedBox(height: h * 0.02),
 
-              // Back Button (hidden if root screen)
               if (Navigator.canPop(context)) ...[
                 GestureDetector(
-                  onTap: () => Navigator.pop(context),
+                  onTap: () => AppNavigator.pop(context),
                   child: Container(
                     width: w * 0.1,
                     height: w * 0.1,
@@ -146,7 +142,6 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 SizedBox(height: h * 0.04),
               ],
 
-              // Header text
               Text(
                 'Choose your Portal',
                 style: TextStyle(
@@ -168,42 +163,29 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
 
               SizedBox(height: h * 0.03),
 
-              // Role Cards
               Expanded(
                 child: SingleChildScrollView(
                   child: Column(
                     children: [
-                      // Tenant Card
-                      _buildRoleCard(
+                      const _RoleCard(
                         role: 'tenant',
                         title: 'Tenant Portal',
-                        desc:
-                            'Browse property listings, pay rent online, submit maintenance requests, and chat with your landlord.',
+                        desc: 'Browse property listings, pay rent online, submit maintenance requests, and chat with your landlord.',
                         icon: Icons.key_rounded,
-                        width: w,
-                        height: h,
                       ),
                       SizedBox(height: h * 0.015),
-                      // Landlord Card
-                      _buildRoleCard(
+                      const _RoleCard(
                         role: 'landlord',
                         title: 'Landlord Portal',
-                        desc:
-                            'List properties, manage occupancy, track lease agreements, receive rent, and coordinate vendor bids.',
+                        desc: 'List properties, manage occupancy, track lease agreements, receive rent, and coordinate vendor bids.',
                         icon: Icons.apartment_rounded,
-                        width: w,
-                        height: h,
                       ),
                       SizedBox(height: h * 0.015),
-                      // Vendor Card
-                      _buildRoleCard(
+                      const _RoleCard(
                         role: 'vendor',
                         title: 'Vendor Portal',
-                        desc:
-                            'Onboard your service business, bid on open work orders, track job timelines on-site, and manage payouts.',
+                        desc: 'Onboard your service business, bid on open work orders, track job timelines on-site, and manage payouts.',
                         icon: Icons.build_rounded,
-                        width: w,
-                        height: h,
                       ),
                       SizedBox(height: h * 0.02),
                     ],
@@ -211,78 +193,65 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                 ),
               ),
 
-              // Continue Button
-              TLPrimaryButton(
-                label: 'Continue',
-                onTap: _selectedRole != null
-                    ? () {
-                        ref.read(registerProvider.notifier).updateSelectedRole(_selectedRole!);
-                        Navigator.pushNamed(context, '/welcome');
-                      }
-                    : null,
+              Consumer(
+                builder: (context, ref, _) {
+                  final selectedRole = ref.watch(roleSelectionProvider);
+                  return TLPrimaryButton(
+                    label: 'Continue',
+                    onTap: selectedRole != null
+                        ? () {
+                            ref.read(registerProvider.notifier).updateSelectedRole(selectedRole);
+                            AppNavigator.toWelcome(context);
+                          }
+                        : null,
+                  );
+                },
               ),
-
               SizedBox(height: h * 0.02),
-
-              Center(
-                child: TextButton(
-                  onPressed: () {
-                    Navigator.pushReplacementNamed(context, '/home');
-                  },
-                  child: const Text(
-                    'Explore Properties as Guest',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-
-              SizedBox(height: h * 0.03),
             ],
           ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildRoleCard({
-    required String role,
-    required String title,
-    required String desc,
-    required IconData icon,
-    required double width,
-    required double height,
-  }) {
-    final isSelected = _selectedRole == role;
+class _RoleCard extends ConsumerWidget {
+  final String role;
+  final String title;
+  final String desc;
+  final IconData icon;
+
+  const _RoleCard({
+    required this.role,
+    required this.title,
+    required this.desc,
+    required this.icon,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isSelected = ref.watch(roleSelectionProvider.select((selected) => selected == role));
+    final size = MediaQuery.of(context).size;
+    final w = size.width;
 
     return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedRole = role;
-        });
-      },
+      onTap: () => ref.read(roleSelectionProvider.notifier).state = role,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         width: double.infinity,
-        padding: EdgeInsets.symmetric(
-          horizontal: width * 0.05,
-          vertical: height * 0.02,
-        ),
+        padding: EdgeInsets.all(w * 0.045),
         decoration: BoxDecoration(
-          color: AppColors.white,
-          borderRadius: BorderRadius.circular(20),
+          color: isSelected ? AppColors.primary.withValues(alpha: 0.04) : AppColors.white,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: isSelected ? AppColors.secondary : AppColors.border,
+            color: isSelected ? AppColors.primary : AppColors.border,
             width: isSelected ? 2 : 1,
           ),
           boxShadow: [
             BoxShadow(
-              color: isSelected
-                  ? AppColors.secondary.withValues(alpha: 0.08)
-                  : Colors.black.withValues(alpha: 0.02),
-              blurRadius: 12,
+              color: isSelected ? AppColors.primary.withValues(alpha: 0.08) : Colors.black.withValues(alpha: 0.03),
+              blurRadius: 10,
               offset: const Offset(0, 4),
             ),
           ],
@@ -291,22 +260,19 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              padding: EdgeInsets.all(width * 0.03),
+              width: w * 0.12,
+              height: w * 0.12,
               decoration: BoxDecoration(
-                color: isSelected
-                    ? AppColors.secondary.withValues(alpha: 0.15)
-                    : AppColors.scaffoldBg,
-                shape: BoxShape.circle,
+                color: isSelected ? AppColors.primary.withValues(alpha: 0.12) : AppColors.scaffoldBg,
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
                 icon,
-                color: isSelected
-                    ? AppColors.secondary
-                    : AppColors.textSecondary,
-                size: width * 0.065,
+                color: isSelected ? AppColors.primary : AppColors.textSecondary,
+                size: w * 0.06,
               ),
             ),
-            SizedBox(width: width * 0.04),
+            SizedBox(width: w * 0.035),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -317,24 +283,29 @@ class _RoleSelectionScreenState extends ConsumerState<RoleSelectionScreen> {
                       Text(
                         title,
                         style: TextStyle(
-                          fontSize: width * 0.045,
+                          fontSize: w * 0.042,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
+                          color: isSelected ? AppColors.primary : AppColors.textPrimary,
                         ),
                       ),
-                      if (isSelected)
-                        Icon(
-                          Icons.check_circle_rounded,
-                          color: AppColors.secondary,
-                          size: width * 0.05,
+                      Container(
+                        width: w * 0.05,
+                        height: w * 0.05,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: isSelected ? AppColors.primary : AppColors.textSecondary.withValues(alpha: 0.5),
+                            width: isSelected ? 5 : 1.5,
+                          ),
                         ),
+                      ),
                     ],
                   ),
-                  SizedBox(height: height * 0.005),
+                  SizedBox(height: w * 0.015),
                   Text(
                     desc,
                     style: TextStyle(
-                      fontSize: width * 0.032,
+                      fontSize: w * 0.032,
                       color: AppColors.textSecondary,
                       height: 1.4,
                     ),

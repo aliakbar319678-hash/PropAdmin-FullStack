@@ -592,7 +592,7 @@ class _LandlordPaymentScreenState extends State<LandlordPaymentScreen> {
                   CircularProgressIndicator(strokeWidth: 2))
           : const Icon(Icons.add_card_outlined),
       label: Text(_isAddingCard
-          ? 'Opening Stripe...'
+          ? 'Please wait...'
           : _cards.isEmpty
               ? 'Add a Card to Continue'
               : 'Add New Card'),
@@ -645,7 +645,7 @@ class _LandlordPaymentScreenState extends State<LandlordPaymentScreen> {
       children: [
         Icon(Icons.lock_outline, size: 14, color: Colors.grey.shade500),
         const SizedBox(width: 4),
-        Text('Payments secured by Stripe',
+        Text('Secure Payments',
             style:
                 TextStyle(color: Colors.grey.shade500, fontSize: 12)),
       ],
