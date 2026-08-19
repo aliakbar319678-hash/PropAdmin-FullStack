@@ -63,14 +63,12 @@ import 'package:tenant_and_landlord_application/screens/landlord/job_chat_room_s
 import 'package:tenant_and_landlord_application/screens/landlord/lease_management_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/financial_overview_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_onboarding_screen.dart';
-import 'package:tenant_and_landlord_application/screens/landlord/ai_smart_assistant_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/add_property_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/edit_property_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/lease_detail_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_applications_screen.dart';
 
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_payout_settings_screen.dart';
-import 'package:tenant_and_landlord_application/screens/landlord/landlord_chatbot_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/screening_detail_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/move_in_checklists_screen.dart';
 import 'package:tenant_and_landlord_application/screens/landlord/move_out_inspections_screen.dart';
@@ -147,14 +145,12 @@ class AppRouter {
         AppRoutes.landlordLeaseManagement: (_) => const LeaseManagementScreen(),
         AppRoutes.landlordFinancialOverview: (_) => const FinancialOverviewScreen(),
 
-        AppRoutes.landlordAiAssistant: (_) => const AISmartAssistantScreen(),
         AppRoutes.landlordAddProperty: (_) => const AddPropertyScreen(),
         AppRoutes.landlordEditProperty: (_) => const EditPropertyScreen(),
         AppRoutes.landlordLeaseDetail: (_) => const LandlordLeaseDetailScreen(),
         AppRoutes.landlordApplications: (_) => const LandlordApplicationsScreen(),
         AppRoutes.landlordScreeningDetail: (_) => const ScreeningDetailScreen(),
         AppRoutes.landlordPayoutSettings: (_) => const LandlordPayoutSettingsScreen(),
-        AppRoutes.landlordChatbot: (_) => const LandlordChatbotScreen(),
         AppRoutes.landlordMoveInChecklists: (_) => const MoveInChecklistsScreen(),
         AppRoutes.landlordMoveOutInspections: (_) => const MoveOutInspectionsScreen(),
         AppRoutes.landlordInvoices: (_) => const LandlordInvoicesScreen(),

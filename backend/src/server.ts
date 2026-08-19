@@ -25,11 +25,8 @@ import { notificationRouter } from './routes/notification.routes';
 import { discussionRouter } from './routes/discussion.routes';
 import { uploadRouter } from './routes/upload.routes';
 import { vendorRouter } from './routes/vendor.routes';
-import { webhookRouter } from './routes/webhook.routes';
 import { calendarRouter } from './routes/calendar.routes';
-import { aiRouter } from './routes/ai.routes';
 import { configRouter } from './routes/config.routes';
-import { refundRouter } from './routes/refund.routes';
 import { escrowRouter } from './routes/escrow.routes';
 import { payoutRouter } from './routes/payout.routes';
 import { staffRouter } from './routes/staff.routes';
@@ -53,7 +50,7 @@ const allowedOrigins = [
 
 const app = express();
 const httpServer = createServer(app);
-const io = new SocketIOServer(httpServer, {
+export const io = new SocketIOServer(httpServer, {
   cors: { origin: allowedOrigins, credentials: true }
 });
 app.set('io', io);
@@ -73,11 +70,8 @@ function buildSwaggerSpec() {
     { name: 'Discussions', basePath: `/api/${config.apiVersion}/discussions`, router: discussionRouter },
     { name: 'Uploads', basePath: `/api/${config.apiVersion}/uploads`, router: uploadRouter },
     { name: 'Vendors', basePath: `/api/${config.apiVersion}/vendors`, router: vendorRouter },
-    { name: 'Webhooks', basePath: `/api/${config.apiVersion}/webhooks`, router: webhookRouter },
     { name: 'Calendar', basePath: `/api/${config.apiVersion}/calendar`, router: calendarRouter },
-    { name: 'AI', basePath: `/api/${config.apiVersion}/ai`, router: aiRouter },
     { name: 'Config', basePath: `/api/${config.apiVersion}/config`, router: configRouter },
-    { name: 'Refunds', basePath: `/api/${config.apiVersion}/refunds`, router: refundRouter },
     { name: 'Escrows', basePath: `/api/${config.apiVersion}/escrows`, router: escrowRouter },
     { name: 'Payouts', basePath: `/api/${config.apiVersion}/payouts`, router: payoutRouter },
     { name: 'Staff', basePath: `/api/${config.apiVersion}/staff`, router: staffRouter },
@@ -173,7 +167,7 @@ function buildSwaggerSpec() {
       version: '1.0.0',
       description: 'Swagger documentation for the PropAdmin backend API.'
     },
-    servers: [{ url: `http://localhost:${config.port}` }],
+    servers: [{ url: `/` }],
     tags: mountedRouters.map((group) => ({ name: group.name })),
     components: {
       securitySchemes: {
@@ -202,8 +196,7 @@ app.use(helmet({
 app.use(cors({ origin: allowedOrigins, credentials: true }));
 app.use(compression());
 
-// Raw body for Stripe webhooks (must be before express.json)
-app.use('/api/v1/webhooks/stripe', express.raw({ type: 'application/json' }));
+// (Stripe webhooks removed — using fake payment system)
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -243,11 +236,8 @@ app.use(`/api/${config.apiVersion}/notifications`, notificationRouter);
 app.use(`/api/${config.apiVersion}/discussions`, discussionRouter);
 app.use(`/api/${config.apiVersion}/uploads`, uploadRouter);
 app.use(`/api/${config.apiVersion}/vendors`, vendorRouter);
-app.use(`/api/${config.apiVersion}/webhooks`, webhookRouter);
 app.use(`/api/${config.apiVersion}/calendar`, calendarRouter);
-app.use(`/api/${config.apiVersion}/ai`, aiRouter);
 app.use(`/api/${config.apiVersion}/config`, configRouter);
-app.use(`/api/${config.apiVersion}/refunds`, refundRouter);
 app.use(`/api/${config.apiVersion}/escrows`, escrowRouter);
 app.use(`/api/${config.apiVersion}/payouts`, payoutRouter);
 app.use(`/api/${config.apiVersion}/staff`, staffRouter);

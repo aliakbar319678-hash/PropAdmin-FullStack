@@ -10,6 +10,7 @@ import 'package:tenant_and_landlord_application/provider/vendor_state.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_map_picker.dart';
+import 'package:tenant_and_landlord_application/widgets/common/fake_payment_sheet.dart';
 
 class VendorOnboardingScreen extends ConsumerStatefulWidget {
   const VendorOnboardingScreen({super.key});
@@ -444,9 +445,18 @@ class _VendorOnboardingScreenState
                             );
 
                         if (!context.mounted) return;
-                        Navigator.pushReplacementNamed(
+                        FakePaymentSheet.show(
                           context,
-                          '/account_status',
+                          title: 'Vendor Registration Fee',
+                          amount: 19.99,
+                          paymentType: 'registration_fee',
+                          description: 'One-time vendor registration fee',
+                          onSuccess: (txnId) {
+                            Navigator.pushReplacementNamed(
+                              context,
+                              '/account_status',
+                            );
+                          },
                         );
                       } catch (e) {
                         debugPrint('[VendorOnboarding] Submission error: $e');

@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { query } from '../db';
 import { authenticate, requireRole } from '../middleware/auth';
 import { adminOrJwtAuth } from '../middleware/adminKey';
-import { StripeService } from '../services/stripe.service';
 
 const router = Router();
 

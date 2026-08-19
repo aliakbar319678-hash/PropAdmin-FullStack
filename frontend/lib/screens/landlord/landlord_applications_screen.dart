@@ -40,6 +40,54 @@ class _LandlordApplicationsScreenState extends State<LandlordApplicationsScreen>
     }
   }
 
+  /// Creates or retrieves a chat room with the tenant, then opens ChatDetailScreen.
+  Future<void> _startChatWithTenant(Map<String, dynamic> app) async {
+    final tenantId = app['tenant_id']?.toString() ?? '';
+    final tenantName = app['tenant_name']?.toString() ?? 'Tenant';
+    if (tenantId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Tenant information not available.')),
+      );
+      return;
+    }
+    try {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => const Center(child: CircularProgressIndicator()),
+      );
+      final response = await ApiClient().dio.post(
+        '/chat/rooms',
+        data: {'participantId': tenantId},
+      );
+      if (mounted) Navigator.pop(context); // close loader
+      if (response.data['success'] == true) {
+        final room = response.data['data'] as Map<String, dynamic>;
+        final roomId = room['id']?.toString() ?? '';
+        if (mounted && roomId.isNotEmpty) {
+          Navigator.pushNamed(
+            context,
+            '/chat/detail',
+            arguments: {'roomId': roomId, 'name': tenantName},
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Could not start chat. Please try again.')),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e')),
+        );
+      }
+    }
+  }
+
   Future<void> _updateDecision(String appId, String decision, {ConditionalTermsResult? terms}) async {
     try {
       showDialog(
@@ -422,14 +470,26 @@ class _LandlordApplicationsScreenState extends State<LandlordApplicationsScreen>
                                 ],
                                 Expanded(
                                   child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 16),
+                                    label: const Text('Chat'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: AppColors.primary,
+                                      side: const BorderSide(color: AppColors.primary),
+                                    ),
+                                    onPressed: () => _startChatWithTenant(app),
+                                  ),
+                                ),
+                                SizedBox(width: w * 0.03),
+                                Expanded(
+                                  child: OutlinedButton.icon(
                                     icon: const Icon(
                                         Icons.person_search_rounded,
                                         size: 16),
-                                    label: const Text('Screening Report'),
+                                    label: const Text('Screening'),
                                     style: OutlinedButton.styleFrom(
-                                      foregroundColor: AppColors.primary,
+                                      foregroundColor: AppColors.secondary,
                                       side: const BorderSide(
-                                          color: AppColors.primary),
+                                          color: AppColors.secondary),
                                     ),
                                     onPressed: () =>
                                         _openScreeningReport(context, app),

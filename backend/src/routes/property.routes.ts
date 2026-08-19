@@ -108,7 +108,29 @@ router.get('/', adminOrJwtAuth, async (req: AuthRequest, res, next) => {
     }
     
     // Normal user logic (or error if this is only supposed to be an admin route)
-    res.status(403).json({ success: false, message: 'Forbidden' });
+    const activeProperties = await query(`
+      SELECT 
+        p.id,
+        p.name as title,
+        p.name,
+        COALESCE(p.address_line1, p.city, 'Unknown Address') as location,
+        p.address_line1,
+        p.city,
+        p.state_province,
+        p.type,
+        p.status,
+        p.verification_status,
+        p.amenities,
+        p.images,
+        p.description,
+        p.created_at,
+        p.updated_at,
+        (SELECT COUNT(*) FROM units WHERE property_id = p.id) as total_units
+      FROM properties p
+      WHERE p.status = 'active' AND p.verification_status = 'approved'
+      ORDER BY p.created_at DESC
+    `);
+    return res.json({ success: true, data: activeProperties.rows });
   } catch (e) { next(e); }
 });
 
@@ -121,9 +143,10 @@ router.post('/', authenticate, requireRole('landlord', 'property_manager', 'admi
 });
 
 // Guest + Authenticated: search properties with filters (no auth required)
-router.get('/search', optionalAuth, validate(schemas.propertySearch), async (req: AuthRequest, res, next) => {
+router.get('/search', optionalAuth, async (req: AuthRequest, res, next) => {
   try {
-    const result = await PropertyService.search(req.body);
+    const filters = { ...req.query, ...req.body };
+    const result = await PropertyService.search(filters);
     res.json({ success: true, ...result });
   } catch (e) { next(e); }
 });
@@ -236,6 +259,13 @@ router.delete('/:propertyId/units/:unitId', authenticate, requireRole('landlord'
 router.post('/:id/save', authenticate, requireRole('tenant'), async (req: AuthRequest, res, next) => {
   try {
     const result = await PropertyService.saveProperty(req.user!.id, req.params.id);
+    res.json({ success: true, data: result });
+  } catch (e) { next(e); }
+});
+
+router.delete('/:id/save', authenticate, requireRole('tenant'), async (req: AuthRequest, res, next) => {
+  try {
+    const result = await PropertyService.unsaveProperty(req.user!.id, req.params.id);
     res.json({ success: true, data: result });
   } catch (e) { next(e); }
 });

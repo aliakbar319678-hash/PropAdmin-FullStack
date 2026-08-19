@@ -15,58 +15,7 @@ class _LandlordVendorDirectoryScreenState extends ConsumerState<LandlordVendorDi
   String _selectedCategory = 'All';
   bool _isLoading = false;
 
-  List<Map<String, dynamic>> _vendors = [
-    {
-      'id': 'v-101',
-      'name': 'Apex Plumbing Services',
-      'category': 'Plumbing',
-      'rating': 4.9,
-      'completedJobs': 42,
-      'phone': '+1 (555) 234-5678',
-      'email': 'apex.plumbing@example.com',
-      'hourlyRate': 85.00,
-    },
-    {
-      'id': 'v-102',
-      'name': 'VoltMasters Electrical',
-      'category': 'Electrical',
-      'rating': 4.8,
-      'completedJobs': 38,
-      'phone': '+1 (555) 876-5432',
-      'email': 'contact@voltmasters.com',
-      'hourlyRate': 95.00,
-    },
-    {
-      'id': 'v-103',
-      'name': 'CoolBreeze HVAC Experts',
-      'category': 'HVAC',
-      'rating': 4.7,
-      'completedJobs': 29,
-      'phone': '+1 (555) 345-6789',
-      'email': 'service@coolbreeze.com',
-      'hourlyRate': 105.00,
-    },
-    {
-      'id': 'v-104',
-      'name': 'Precision Carpentry & Handyman',
-      'category': 'Carpentry',
-      'rating': 4.6,
-      'completedJobs': 54,
-      'phone': '+1 (555) 654-3210',
-      'email': 'handyman.precision@example.com',
-      'hourlyRate': 70.00,
-    },
-    {
-      'id': 'v-105',
-      'name': 'Sparkle Clean Pros',
-      'category': 'Cleaning',
-      'rating': 4.9,
-      'completedJobs': 61,
-      'phone': '+1 (555) 987-6543',
-      'email': 'info@sparkleclean.com',
-      'hourlyRate': 55.00,
-    },
-  ];
+  List<Map<String, dynamic>> _vendors = [];
 
   @override
   void initState() {
@@ -77,18 +26,17 @@ class _LandlordVendorDirectoryScreenState extends ConsumerState<LandlordVendorDi
   Future<void> _fetchVendorDirectory() async {
     setState(() => _isLoading = true);
     try {
-      final response = await ApiClient().dio.get('/vendor_advanced/directory');
+      final response = await ApiClient().dio.get('/vendors/directory');
       if (response.data != null && response.data['data'] is List) {
         final List<dynamic> raw = response.data['data'];
         final fetched = raw.map((item) => item as Map<String, dynamic>).toList();
-        if (fetched.isNotEmpty && mounted) {
-          setState(() {
-            _vendors = fetched;
-          });
+        if (mounted) {
+          setState(() { _vendors = fetched; });
         }
       }
     } catch (_) {
-      // Keep rich fallback mock data
+      // Show empty state — no fake fallback
+      if (mounted) setState(() => _vendors = []);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

@@ -1,7 +1,31 @@
+import 'dart:convert';
+
 class ApiConstants {
   // ── Base URL ────────────────────────────────────────────────────────────────
-  static const String baseUrl = 'http://192.168.1.105:5000/api/v1';
-  static const String socketUrl = 'http://192.168.1.105:5000';
+  static const String baseUrl = 'http://192.168.1.37:5000/api/v1';
+  static const String socketUrl = 'http://192.168.1.37:5000';
+
+  static String getImageUrl(dynamic imgs) {
+    if (imgs == null) return '';
+    if (imgs is String) {
+      try {
+        imgs = jsonDecode(imgs);
+      } catch (_) {}
+    }
+    if (imgs is List && imgs.isNotEmpty) {
+      final first = imgs[0];
+      String url = first is Map ? (first['url']?.toString() ?? '') : first.toString();
+      if (url.startsWith('http://localhost')) {
+         url = url.replaceAll(RegExp(r'http://localhost:\d+'), baseUrl.replaceAll('/api/v1', ''));
+      }
+      if (url.isNotEmpty && !url.startsWith('http')) {
+        final base = baseUrl.replaceAll('/api/v1', '').replaceAll(RegExp(r'/$'), '');
+        url = '$base${url.startsWith('/') ? url : '/$url'}';
+      }
+      return url;
+    }
+    return '';
+  }
 
   // ── Auth ────────────────────────────────────────────────────────────────────
   static const String login = '/auth/login';
@@ -25,6 +49,11 @@ class ApiConstants {
 
   // ── Applications ────────────────────────────────────────────────────────────
   static const String applications = '/applications';
+  static const String applicationDraft = '/applications/draft';
+  static const String applicationsMe = '/applications/me';
+  static String applicationSubmit(String id) => '/applications/$id/submit';
+  static String applicationScreening(String id) => '/applications/$id/screening';
+  static String applicationById(String id) => '/applications/$id';
 
   // ── Screening ────────────────────────────────────────────────────────────────
   static String screeningApplication(String id) => '/screening/applications/$id';

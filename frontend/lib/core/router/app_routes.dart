@@ -69,14 +69,12 @@ class AppRoutes {
   static const String landlordLeaseManagement = '/landlord_lease_management';
   static const String landlordFinancialOverview = '/landlord_financial_overview';
   static const String landlordProfile = '/landlord_profile';
-  static const String landlordAiAssistant = '/landlord_ai_assistant';
   static const String landlordAddProperty = '/landlord_add_property';
   static const String landlordEditProperty = '/landlord_edit_property';
   static const String landlordLeaseDetail = '/landlord_lease_detail';
   static const String landlordApplications = '/landlord_applications';
   static const String landlordScreeningDetail = '/landlord_screening_detail';
   static const String landlordPayoutSettings = '/landlord_payout_settings';
-  static const String landlordChatbot = '/landlord_chatbot';
   static const String landlordMoveInChecklists = '/landlord_move_in_checklists';
   static const String landlordMoveOutInspections = '/landlord_move_out_inspections';
   static const String landlordInvoices = '/landlord_invoices';

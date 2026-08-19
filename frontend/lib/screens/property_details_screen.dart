@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:tenant_and_landlord_application/core/router/app_routes.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_mock_map.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
@@ -21,6 +24,44 @@ class PropertyDetailsScreen extends ConsumerStatefulWidget {
 }
 
 class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
+  Map<String, dynamic>? _fetchedProperty;
+  bool _isFetchingProperty = false;
+  bool _isSaved = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final args = ModalRoute.of(context)?.settings.arguments;
+      String? propertyId;
+      if (args is Map<String, dynamic>) {
+        propertyId = (args['property'] as Map<String, dynamic>?)?['id']?.toString() ?? args['id']?.toString();
+      }
+      if (propertyId != null && propertyId.isNotEmpty) {
+        _fetchFullProperty(propertyId);
+      }
+    });
+  }
+
+  Future<void> _fetchFullProperty(String id) async {
+    if (!mounted) return;
+    setState(() => _isFetchingProperty = true);
+    try {
+      final resp = await ApiClient().dio.get('${ApiConstants.properties}/$id');
+      if (resp.statusCode == 200 && resp.data['success'] == true) {
+        if (mounted) {
+          setState(() {
+            _fetchedProperty = Map<String, dynamic>.from(resp.data['data'] as Map);
+            _isSaved = _fetchedProperty?['is_saved'] == true || _fetchedProperty?['saved'] == true;
+            _isFetchingProperty = false;
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Failed to fetch property detail: $e');
+      if (mounted) setState(() => _isFetchingProperty = false);
+    }
+  }
   Future<void> _handleGuestAction(BuildContext context, VoidCallback onLoggedIn) async {
     final token = await ApiClient().getToken();
     if (token == null || token.isEmpty) {
@@ -232,8 +273,8 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
   }
 
   void _showScheduleTourModal(BuildContext context) {
-    String selectedDate = 'Today';
-    String selectedTime = '10:00 AM';
+    DateTime? selectedDate;
+    TimeOfDay? selectedTime;
 
     showModalBottomSheet(
       context: context,
@@ -257,51 +298,163 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                 ),
               ),
               const SizedBox(height: 20),
+              
+              // Date Picker
               const Text('Select Date', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: ['Today', 'Tomorrow', 'Oct 25'].map((date) {
-                  final isSelected = selectedDate == date;
-                  return ChoiceChip(
-                    label: Text(date),
-                    selected: isSelected,
-                    onSelected: (val) {
-                      if (val) setState(() => selectedDate = date);
+              InkWell(
+                onTap: () async {
+                  final date = await showDatePicker(
+                    context: context,
+                    initialDate: DateTime.now(),
+                    firstDate: DateTime.now(),
+                    lastDate: DateTime.now().add(const Duration(days: 90)),
+                    builder: (context, child) {
+                      return Theme(
+                        data: Theme.of(context).copyWith(
+                          colorScheme: const ColorScheme.light(
+                            primary: AppColors.primary,
+                            onPrimary: AppColors.white,
+                            onSurface: AppColors.textPrimary,
+                          ),
+                        ),
+                        child: child!,
+                      );
                     },
-                    selectedColor: AppColors.primary,
-                    labelStyle: TextStyle(color: isSelected ? AppColors.white : AppColors.textPrimary),
-                    showCheckmark: false,
                   );
-                }).toList(),
+                  if (date != null) {
+                    setState(() => selectedDate = date);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.calendar_today_rounded, color: AppColors.primary, size: 20),
+                      const SizedBox(width: 12),
+                      Text(
+                        selectedDate != null
+                            ? '${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year}'
+                            : 'Choose a date',
+                        style: TextStyle(
+                          color: selectedDate != null ? AppColors.textPrimary : AppColors.textSecondary,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+              
               const SizedBox(height: 20),
+              
+              // Time Picker
               const Text('Select Time', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                children: ['10:00 AM', '1:00 PM', '4:00 PM'].map((time) {
-                  final isSelected = selectedTime == time;
-                  return ChoiceChip(
-                    label: Text(time),
-                    selected: isSelected,
-                    onSelected: (val) {
-                      if (val) setState(() => selectedTime = time);
+              InkWell(
+                onTap: () async {
+                  final time = await showTimePicker(
+                    context: context,
+                    initialTime: TimeOfDay.now(),
+                    builder: (context, child) {
+                      return Theme(
+                        data: Theme.of(context).copyWith(
+                          colorScheme: const ColorScheme.light(
+                            primary: AppColors.primary,
+                            onPrimary: AppColors.white,
+                            onSurface: AppColors.textPrimary,
+                          ),
+                        ),
+                        child: child!,
+                      );
                     },
-                    selectedColor: AppColors.primary,
-                    labelStyle: TextStyle(color: isSelected ? AppColors.white : AppColors.textPrimary),
-                    showCheckmark: false,
                   );
-                }).toList(),
+                  if (time != null) {
+                    setState(() => selectedTime = time);
+                  }
+                },
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.access_time_rounded, color: AppColors.primary, size: 20),
+                      const SizedBox(width: 12),
+                      Text(
+                        selectedTime != null
+                            ? selectedTime!.format(context)
+                            : 'Choose a time',
+                        style: TextStyle(
+                          color: selectedTime != null ? AppColors.textPrimary : AppColors.textSecondary,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
+              
               const SizedBox(height: 32),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
+                    if (selectedDate == null || selectedTime == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Please select both date and time')),
+                      );
+                      return;
+                    }
                     Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Tour scheduled for $selectedDate at $selectedTime')),
+                    showDialog(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        backgroundColor: AppColors.white,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        content: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 60,
+                              height: 60,
+                              decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.1), shape: BoxShape.circle),
+                              child: const Icon(Icons.check_circle_rounded, color: Colors.green, size: 36),
+                            ),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Tour Scheduled!',
+                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              'Your tour is set for ${selectedDate!.day}/${selectedDate!.month}/${selectedDate!.year} at ${selectedTime!.format(context)}.',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: AppColors.textSecondary, height: 1.5),
+                            ),
+                          ],
+                        ),
+                        actions: [
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              child: const Text('Okay', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ],
+                      ),
                     );
                   },
                   style: ElevatedButton.styleFrom(
@@ -309,7 +462,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                   ),
-                  child: const Text('Confirm Schedule', style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold)),
+                  child: const Text('Confirm Schedule', style: TextStyle(color: AppColors.white, fontWeight: FontWeight.bold, fontSize: 16)),
                 ),
               ),
             ],
@@ -326,24 +479,97 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     final pad = w * 0.05; // standard horizontal padding
 
     final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
-    final property = args?['property'] as Map<String, dynamic>?;
-    final propertyId = property?['id']?.toString();
-    final propertyName = property?['title'] ?? property?['name'] ?? 'Modern Loft at Skyline Heights';
-    final units = property?['units'] as List<dynamic>?;
-    final unitId = (units != null && units.isNotEmpty) 
-        ? units.first['id']?.toString() 
-        : null;
-    final unitName = (units != null && units.isNotEmpty) 
-        ? (units.first['unit_number'] ?? units.first['name'] ?? 'Unit 402').toString() 
-        : 'Unit 402';
+    // Prefer fully-fetched property from API; fallback to nav args
+    final property = _fetchedProperty ?? (args?['property'] as Map<String, dynamic>? ?? args ?? {});
+    final propertyId = property['id']?.toString();
+    final propertyName = property['title']?.toString() ?? property['name']?.toString() ?? 'Unnamed Property';
 
+    // landlordId — needed for application draft
+    final landlordId = (property['owner'] is Map)
+        ? (property['owner'] as Map)['id']?.toString()
+        : property['landlord_id']?.toString();
 
+    final units = property['units'] as List<dynamic>?;
+    final vacantUnits = units?.where((u) {
+      final status = (u as Map<String, dynamic>?)?['status']?.toString() ?? '';
+      return status == 'vacant' || status == 'available';
+    }).toList();
+    final firstUnit = (vacantUnits != null && vacantUnits.isNotEmpty)
+        ? vacantUnits.first as Map<String, dynamic>
+        : (units != null && units.isNotEmpty)
+            ? units.first as Map<String, dynamic>
+            : null;
+    final unitId = firstUnit?['id']?.toString();
+    final unitName = firstUnit?['unit_number']?.toString() ?? firstUnit?['name']?.toString() ?? 'Unit';
+
+    // Address
+    final parts = [property['address_line1']?.toString() ?? '', property['city']?.toString() ?? '', property['state_province']?.toString() ?? ''].where((s) => s.isNotEmpty).toList();
+    final location = parts.isNotEmpty ? parts.join(', ') : 'Location unavailable';
+
+    // Rent
+    final rentRaw = property['rent_amount'] ?? property['price'];
+    final rentStr = rentRaw != null ? '\$${double.tryParse(rentRaw.toString())?.toStringAsFixed(0) ?? rentRaw}' : 'Price on request';
+
+    // Images
+    List<String> images = [];
+    dynamic rawImages = property['images'];
+    
+    if (rawImages is String) {
+      try {
+        rawImages = jsonDecode(rawImages);
+      } catch (_) {}
+    }
+    
+    if (rawImages is List) {
+      for (var img in rawImages) {
+        String url = '';
+        if (img is Map) {
+          url = img['url']?.toString() ?? '';
+        } else if (img is String) {
+          url = img;
+        } else {
+          url = img.toString();
+        }
+        
+        if (url.isNotEmpty) {
+          if (url.contains('/uploads/')) {
+            final path = url.substring(url.indexOf('/uploads/'));
+            final base = ApiConstants.baseUrl.replaceAll('/api/v1', '').replaceAll(RegExp(r'/$'), '');
+            url = '$base$path';
+          } else if (!url.startsWith('http')) {
+            final base = ApiConstants.baseUrl.replaceAll('/api/v1', '').replaceAll(RegExp(r'/$'), '');
+            final path = url.startsWith('/') ? url : '/$url';
+            url = '$base$path';
+          }
+        }
+        if (url.isNotEmpty) images.add(url);
+      }
+    }
+    if (images.isEmpty) images = _detailImages;
+
+    // Quick info
+    final beds = firstUnit?['bedrooms']?.toString() ?? property['bedrooms']?.toString() ?? '0';
+    final baths = firstUnit?['bathrooms']?.toString() ?? property['bathrooms']?.toString() ?? '0';
+    final sqft = firstUnit?['square_feet']?.toString() ?? property['square_feet']?.toString() ?? '0';
+
+    // Description
+    final desc = property['description']?.toString() ?? 'This property is ready for its next tenant. Please contact the landlord for more details or to schedule a tour.';
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
       appBar: AppBar(
         backgroundColor: AppColors.white,
         elevation: 0,
+        bottom: _isFetchingProperty
+            ? PreferredSize(
+                preferredSize: const Size.fromHeight(3),
+                child: LinearProgressIndicator(
+                  backgroundColor: AppColors.border,
+                  color: AppColors.primary,
+                  minHeight: 3,
+                ),
+              )
+            : null,
         leading: IconButton(
           icon: Icon(Icons.arrow_back_rounded, color: AppColors.textPrimary, size: w * 0.06),
           onPressed: () => Navigator.pop(context),
@@ -366,9 +592,33 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             }),
           ),
           IconButton(
-            icon: Icon(Icons.favorite_border_rounded, color: AppColors.textSecondary, size: w * 0.055),
-            onPressed: () => _handleGuestAction(context, () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to favorites!')));
+            icon: Icon(_isSaved ? Icons.favorite : Icons.favorite_border_rounded, color: _isSaved ? AppColors.error : AppColors.textSecondary, size: w * 0.055),
+            onPressed: () => _handleGuestAction(context, () async {
+              try {
+                if (propertyId != null && propertyId.isNotEmpty) {
+                  final resp = await ApiClient().dio.post('${ApiConstants.properties}/$propertyId/save');
+                  final msg = resp.data?['data']?['message'] ?? 'Saved status updated!';
+                  if (context.mounted) {
+                    setState(() {
+                      _isSaved = !_isSaved; // Toggle state locally
+                    });
+                    ScaffoldMessenger.of(context).clearSnackBars();
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text(msg),
+                      backgroundColor: const Color(0xFF27AE60),
+                      duration: const Duration(seconds: 2),
+                    ));
+                  }
+                }
+              } catch (_) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).clearSnackBars();
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Failed to update saved status.'),
+                    backgroundColor: AppColors.error,
+                  ));
+                }
+              }
             }),
           ),
           SizedBox(width: w * 0.02),
@@ -384,7 +634,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
               padding: EdgeInsets.symmetric(horizontal: pad),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: _imageCarousel(),
+                child: _imageCarousel(images),
               ),
             ),
             
@@ -397,7 +647,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Modern Loft at Skyline Heights',
+                    propertyName,
                     style: TextStyle(
                       fontSize: w * 0.055,
                       fontWeight: FontWeight.w700,
@@ -412,7 +662,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                       SizedBox(width: w * 0.015),
                       Expanded(
                         child: Text(
-                          '123 Metropolis Avenue, Suite 402,\nDowntown',
+                          location,
                           style: TextStyle(
                             fontSize: w * 0.035,
                             color: AppColors.textSecondary,
@@ -451,7 +701,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                     ),
                     SizedBox(height: w * 0.01),
                     Text(
-                      '\$1,200',
+                      rentStr,
                       style: TextStyle(
                         fontSize: w * 0.06,
                         fontWeight: FontWeight.w800,
@@ -470,11 +720,11 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
               padding: EdgeInsets.symmetric(horizontal: pad),
               child: Row(
                 children: [
-                  _infoBox(w, Icons.bed_outlined, '2 Bed', 'Bedrooms'),
+                  _infoBox(w, Icons.bed_outlined, beds, 'Bedrooms'),
                   _infoDivider(w),
-                  _infoBox(w, Icons.bathtub_outlined, '2 Bath', 'Bathrooms'),
+                  _infoBox(w, Icons.bathtub_outlined, baths, 'Bathrooms'),
                   _infoDivider(w),
-                  _infoBox(w, Icons.square_foot_outlined, '1,200', 'Square Feet'),
+                  _infoBox(w, Icons.square_foot_outlined, sqft, 'Square Feet'),
                 ],
               ),
             ),
@@ -488,13 +738,26 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                 children: [
                   Icon(Icons.calendar_month_outlined, color: AppColors.secondary, size: w * 0.045),
                   SizedBox(width: w * 0.02),
-                  Text(
-                    'Available: November 1, 2024',
-                    style: TextStyle(
-                      fontSize: w * 0.035,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
+                  Builder(
+                    builder: (context) {
+                      String dateStr = 'Immediately';
+                      final updated = property['updated_at'] ?? property['created_at'];
+                      if (updated != null) {
+                        try {
+                          final d = DateTime.parse(updated.toString());
+                          const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+                          dateStr = '${months[d.month - 1]} ${d.day}, ${d.year}';
+                        } catch (_) {}
+                      }
+                      return Text(
+                        'Available: $dateStr',
+                        style: TextStyle(
+                          fontSize: w * 0.035,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      );
+                    }
                   ),
                 ],
               ),
@@ -507,7 +770,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
               w,
               'Property Description',
               Text(
-                'Experience contemporary urban living in this beautifully designed 2-bedroom loft. Featuring an open-concept floor plan with soaring ceilings and premium finishes, this unit offers the perfect balance of luxury and functionality. The primary suite includes a private bath and walk-in closet, while the second bedroom is perfect for guests or a home office.',
+                desc,
                 style: TextStyle(
                   fontSize: w * 0.036,
                   color: AppColors.textSecondary,
@@ -517,26 +780,32 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
             ),
 
             // -- Apartment Amenities --
-            _sectionContainer(
-              w,
-              'Apartment Amenities',
-              GridView.count(
-                crossAxisCount: 2,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 3.5,
-                mainAxisSpacing: w * 0.03,
-                crossAxisSpacing: w * 0.03,
-                children: [
-                  _amenityItem(w, Icons.wifi, 'High-speed\nInternet'),
-                  _amenityItem(w, Icons.local_laundry_service_outlined, 'In-unit\nWasher/Dryer'),
-                  _amenityItem(w, Icons.ac_unit, 'Central Air'),
-                  _amenityItem(w, Icons.pets, 'Pet Friendly'),
-                  _amenityItem(w, Icons.balcony_outlined, 'Private\nBalcony'),
-                  _amenityItem(w, Icons.directions_car_outlined, 'Parking\nGarage'),
-                ],
-              ),
-            ),
+            Builder(builder: (context) {
+              final rawAmenities = property['amenities'];
+              List<String> realAmenities = [];
+              if (rawAmenities is String) {
+                try { realAmenities = List<String>.from(jsonDecode(rawAmenities)); } catch (_) {}
+              } else if (rawAmenities is List) {
+                realAmenities = rawAmenities.map((e) => e.toString()).toList();
+              }
+              if (realAmenities.isEmpty) return const SizedBox.shrink();
+              return _sectionContainer(
+                w,
+                'Apartment Amenities',
+                GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    childAspectRatio: 3.5,
+                    mainAxisSpacing: w * 0.03,
+                    crossAxisSpacing: w * 0.03,
+                  ),
+                  itemCount: realAmenities.length,
+                  itemBuilder: (ctx, i) => _amenityItem(w, Icons.check_circle_outline, realAmenities[i]),
+                ),
+              );
+            }),
 
             // -- Location Map --
             _sectionContainer(
@@ -557,57 +826,69 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                       ),
                     ),
                   SizedBox(height: w * 0.04),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Skyline Heights District',
-                            style: TextStyle(
-                              fontSize: w * 0.038,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textPrimary,
+                    GestureDetector(
+                      onTap: () async {
+                        final uri = Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(location)}');
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri);
+                        }
+                      },
+                      child: Container(
+                        padding: EdgeInsets.symmetric(vertical: w * 0.02),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    location,
+                                    style: TextStyle(
+                                      fontSize: w * 0.038,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          SizedBox(height: 4),
-                          Text(
-                            '92 Walk Score • 85 Transit Score',
-                            style: TextStyle(
-                              fontSize: w * 0.032,
-                              color: AppColors.textSecondary,
+                            SizedBox(width: w * 0.02),
+                            Text(
+                              'Open in Maps ↗',
+                              style: TextStyle(
+                                fontSize: w * 0.032,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.secondary,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        'Open in Maps ↗',
-                        style: TextStyle(
-                          fontSize: w * 0.032,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.secondary,
+                          ],
                         ),
                       ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
             ),
 
             // -- Fees Breakdown --
-            _sectionContainer(
-              w,
-              'Fees Breakdown',
-              Column(
-                children: [
-                  _feeRow(w, 'Security Deposit', '\$1,200', false),
-                  SizedBox(height: w * 0.03),
-                  _feeRow(w, 'Monthly Utilities', '\$150', true, subtitle: 'Estimated average'),
-                  SizedBox(height: w * 0.03),
-                  _feeRow(w, 'Pet Rent', '\$50/mo', false),
-                  SizedBox(height: w * 0.03),
-                  _feeRow(w, 'Application Fee', '\$45', false),
+            Builder(builder: (context) {
+              final secDep = firstUnit?['deposit_amount']?.toString() ?? property['security_deposit']?.toString() ?? '1,200';
+              final utils = property['monthly_utilities']?.toString() ?? '150';
+              final petRent = property['pet_rent']?.toString() ?? '50';
+              final appFee = property['application_fee']?.toString() ?? '45';
+              return _sectionContainer(
+                w,
+                'Fees Breakdown',
+                Column(
+                  children: [
+                    _feeRow(w, 'Security Deposit', '\$$secDep', false),
+                    SizedBox(height: w * 0.03),
+                    _feeRow(w, 'Monthly Utilities', '\$$utils', true, subtitle: 'Estimated average'),
+                    SizedBox(height: w * 0.03),
+                    _feeRow(w, 'Pet Rent', '\$$petRent/mo', false),
+                    SizedBox(height: w * 0.03),
+                    _feeRow(w, 'Application Fee', '\$$appFee', false),
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: w * 0.04),
                     child: Divider(color: AppColors.border, height: 1),
@@ -624,7 +905,7 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                         ),
                       ),
                       Text(
-                        '\$2,445',
+                        rentStr,
                         style: TextStyle(
                           fontSize: w * 0.045,
                           fontWeight: FontWeight.w700,
@@ -674,7 +955,8 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                   ),
                 ],
               ),
-            ),
+            );
+            }),
 
             // -- Ask Question --
             Padding(
@@ -750,13 +1032,37 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
         child: Row(
           children: [
             GestureDetector(
-              onTap: () => _handleGuestAction(context, () {
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to favorites!')));
+              onTap: () => _handleGuestAction(context, () async {
+                try {
+                  if (propertyId != null && propertyId.isNotEmpty) {
+                    final resp = await ApiClient().dio.post('${ApiConstants.properties}/$propertyId/save');
+                    final msg = resp.data?['data']?['message'] ?? 'Saved status updated!';
+                    if (context.mounted) {
+                      setState(() {
+                        _isSaved = !_isSaved; // Toggle state locally
+                      });
+                      ScaffoldMessenger.of(context).clearSnackBars();
+                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content: Text(msg),
+                        backgroundColor: const Color(0xFF27AE60),
+                        duration: const Duration(seconds: 2),
+                      ));
+                    }
+                  }
+                } catch (_) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).clearSnackBars();
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('Failed to update saved status.'),
+                      backgroundColor: AppColors.error,
+                    ));
+                  }
+                }
               }),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.favorite_border_rounded, color: AppColors.textSecondary, size: w * 0.06),
+                  Icon(_isSaved ? Icons.favorite : Icons.favorite_border_rounded, color: _isSaved ? AppColors.error : AppColors.textSecondary, size: w * 0.06),
                   const SizedBox(height: 2),
                   Text(
                     'Save',
@@ -802,16 +1108,18 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                onPressed: () => _handleGuestAction(context, () => Navigator.pushNamed(
-                  context, 
-                  '/application_checkout',
-                  arguments: {
-                    'propertyId': propertyId,
-                    'unitId': unitId,
-                    'propertyName': propertyName,
-                    'unitName': unitName,
-                  },
-                )),
+                onPressed: () => _handleGuestAction(context, () {
+                  // If multiple vacant units exist, let tenant choose one
+                  final allVacant = (property['units'] as List<dynamic>?)?.where((u) {
+                    final s = (u as Map<String, dynamic>?)?['status']?.toString() ?? '';
+                    return s == 'vacant' || s == 'available';
+                  }).toList();
+                  if (allVacant != null && allVacant.length > 1) {
+                    _showUnitSelector(context, allVacant, propertyId, propertyName, landlordId);
+                  } else {
+                    _applyDirectly(context, propertyId, unitId, propertyName, unitName, landlordId);
+                  }
+                }),
                 child: Text(
                   'Apply to Unit',
                   style: TextStyle(
@@ -828,9 +1136,143 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
     );
   }
 
+  /// Shows a unit selection bottom sheet when multiple vacant units are available.
+  void _showUnitSelector(
+    BuildContext context,
+    List<dynamic> units,
+    String? propertyId,
+    String propertyName,
+    String? landlordId,
+  ) {
+    final w = MediaQuery.of(context).size.width;
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppColors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.all(w * 0.05),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Select a Unit',
+              style: TextStyle(fontSize: w * 0.048, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+            ),
+            SizedBox(height: w * 0.04),
+            ...units.map((u) {
+              final unit = u as Map<String, dynamic>;
+              final uName = unit['unit_number']?.toString() ?? 'Unit';
+              final rent = unit['rent_amount'];
+              final rentStr = rent != null ? '\$${double.tryParse(rent.toString())?.toStringAsFixed(0) ?? rent}/mo' : '';
+              final beds = unit['bedrooms']?.toString() ?? '';
+              final baths = unit['bathrooms']?.toString() ?? '';
+              return GestureDetector(
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _applyDirectly(context, propertyId, unit['id']?.toString(), propertyName, uName, landlordId);
+                },
+                child: Container(
+                  margin: EdgeInsets.only(bottom: w * 0.03),
+                  padding: EdgeInsets.all(w * 0.04),
+                  decoration: BoxDecoration(
+                    color: AppColors.inputBg,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.door_front_door_outlined, color: AppColors.primary, size: w * 0.06),
+                      SizedBox(width: w * 0.03),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Unit $uName', style: TextStyle(fontSize: w * 0.04, fontWeight: FontWeight.w600, color: AppColors.textPrimary)),
+                            if (beds.isNotEmpty || baths.isNotEmpty)
+                              Text('$beds bed • $baths bath', style: TextStyle(fontSize: w * 0.032, color: AppColors.textSecondary)),
+                          ],
+                        ),
+                      ),
+                      if (rentStr.isNotEmpty)
+                        Text(rentStr, style: TextStyle(fontSize: w * 0.038, fontWeight: FontWeight.w700, color: AppColors.secondary)),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+  Future<void> _applyDirectly(
+    BuildContext context,
+    String? propertyId,
+    String? unitId,
+    String? propertyName,
+    String? unitName,
+    String? landlordId,
+  ) async {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => const Center(child: CircularProgressIndicator()),
+    );
+    try {
+      final meResp = await ApiClient().dio.get(ApiConstants.me);
+      Map<String, dynamic> personalInfo = {};
+      if (meResp.statusCode == 200 && meResp.data['success'] == true) {
+        final userData = meResp.data['data'];
+        personalInfo = {
+          'fullName': userData['display_name'] ?? userData['legal_first_name'] ?? '',
+          'email': userData['email'] ?? '',
+        };
+      }
+      
+      final res = await ApiClient().dio.post(
+        ApiConstants.applicationDraft,
+        data: {
+          'unitId': unitId,
+          'propertyId': propertyId,
+          'landlordId': landlordId,
+          'step': 5,
+          'personalInfo': personalInfo,
+          'incomeEmployment': {},
+        },
+      );
+      
+      Navigator.pop(context); // close loader
+      
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final appId = res.data['data']['id'];
+        Navigator.pushNamed(
+          context,
+          AppRoutes.applicationCheckout,
+          arguments: {
+            'applicationId': appId,
+            'propertyId': propertyId,
+            'unitId': unitId,
+            'propertyName': propertyName,
+            'unitName': unitName,
+          },
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Could not create application draft.')));
+      }
+    } catch (e) {
+      Navigator.pop(context); // close loader
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Error: $e')));
+    }
+  }
+
   // Simple carousel widget using PageView
-  Widget _imageCarousel() {
-    return const _CarouselStateful();
+  Widget _imageCarousel(List<String> images) {
+    return _CarouselStateful(images: images);
   }
 
   Widget _infoBox(double w, IconData icon, String title, String subtitle) {
@@ -969,7 +1411,8 @@ class _PropertyDetailsScreenState extends ConsumerState<PropertyDetailsScreen> {
 
 // Helper stateful widget for the carousel
 class _CarouselStateful extends StatefulWidget {
-  const _CarouselStateful();
+  final List<String> images;
+  const _CarouselStateful({required this.images});
 
   @override
   State<_CarouselStateful> createState() => _CarouselStatefulState();
@@ -982,18 +1425,21 @@ class _CarouselStatefulState extends State<_CarouselStateful> {
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.of(context).size.width;
+    final images = widget.images;
+
     return Stack(
       children: [
         SizedBox(
           height: w * 0.6,
           child: PageView.builder(
             controller: _controller,
-            itemCount: _detailImages.length,
+            itemCount: images.length,
             onPageChanged: (i) => setState(() => _current = i),
             itemBuilder: (ctx, index) => Image.network(
-              _detailImages[index],
+              images[index],
               fit: BoxFit.cover,
               width: double.infinity,
+              errorBuilder: (context, error, stackTrace) => Container(color: AppColors.inputBg, child: const Icon(Icons.image_not_supported, size: 50, color: AppColors.textHint)),
             ),
           ),
         ),
@@ -1008,7 +1454,7 @@ class _CarouselStatefulState extends State<_CarouselStateful> {
               borderRadius: BorderRadius.circular(8),
             ),
             child: Text(
-              '${_current + 1}/${_detailImages.length}',
+              '${_current + 1}/${images.length}',
               style: TextStyle(color: AppColors.white, fontSize: w * 0.03, fontWeight: FontWeight.w600),
             ),
           ),
@@ -1020,7 +1466,7 @@ class _CarouselStatefulState extends State<_CarouselStateful> {
           right: 0,
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(_detailImages.length, (i) => _dot(i == _current, w)),
+            children: List.generate(images.length, (i) => _dot(i == _current, w)),
           ),
         ),
       ],

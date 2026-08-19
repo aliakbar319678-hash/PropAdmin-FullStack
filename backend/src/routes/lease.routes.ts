@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { LeaseService } from '../services/lease.service';
-import { StripeService } from '../services/stripe.service';
 import { AuditService } from '../services/audit.service';
 import { authenticate, AuthRequest, requireRole } from '../middleware/auth';
 import { validate, schemas } from '../utils/validation';
@@ -108,25 +107,26 @@ router.get(
   }
 );
 
-// Tenant initiates payment for a lease
+// Tenant initiates payment for a lease (Fake payment — DB record only)
 router.post(
   '/:id/pay',
   authenticate,
   requireRole('tenant'),
-  validate(schemas.paymentInitiate),
   async (req: AuthRequest, res, next) => {
     try {
       const leaseId = req.params.id;
-      const { amount, paymentMethod } = req.body;
+      const { amount } = req.body;
       const tenantId = req.user!.id;
-      const result = await StripeService.initiatePayment(
-        leaseId,
-        tenantId,
-        amount,
-        paymentMethod,
+      // Record payment in payments table (fake)
+      const { query: dbQuery } = require('../db');
+      const fakeTxnId = `TXN-${Math.floor(10000000 + Math.random() * 90000000)}`;
+      await dbQuery(
+        `INSERT INTO payments (user_id, role, payment_type, amount, status, fake_transaction_id, description)
+         VALUES ($1, 'tenant', 'rent', $2, 'paid', $3, 'Monthly rent payment')`,
+        [tenantId, amount, fakeTxnId]
       );
-      await AuditService.logAction(tenantId, 'tenant', 'paid_rent', 'lease', leaseId, { amount, paymentMethod }, req);
-      res.json({ success: true, data: result });
+      await AuditService.logAction(tenantId, 'tenant', 'paid_rent', 'lease', leaseId, { amount, fakeTxnId }, req);
+      res.json({ success: true, data: { transactionId: fakeTxnId } });
     } catch (e) {
       next(e);
     }

@@ -62,6 +62,7 @@ router.post('/properties/:id/approve', adminOrJwtAuth, async (req: AuthRequest, 
     } else {
       await query("UPDATE properties SET verification_status = 'approved', status = 'active' WHERE id = $1", [req.params.id]);
       if (landlordId && req.app.get('io')) emitToUser(req.app.get('io'), landlordId, 'property-status-changed', { propertyId: req.params.id, status: 'approved' });
+      if (req.app.get('io')) req.app.get('io').emit('property_feed_updated', { propertyId: req.params.id, status: 'approved' });
       res.json({ success: true, data: { status: 'approved' } });
     }
   } catch (e) { next(e); }
@@ -84,6 +85,7 @@ router.post('/properties/:id/reject', adminOrJwtAuth, async (req: AuthRequest, r
     if (landlordId && req.app.get('io')) {
       emitToUser(req.app.get('io'), landlordId, 'property-status-changed', { propertyId: req.params.id, status: 'rejected' });
     }
+    if (req.app.get('io')) req.app.get('io').emit('property_feed_updated', { propertyId: req.params.id, status: 'rejected' });
 
     res.json({ success: true, data: { status: 'rejected' } });
   } catch (e) { next(e); }

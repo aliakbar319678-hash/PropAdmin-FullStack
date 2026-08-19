@@ -1,7 +1,9 @@
 import { query, withTransaction } from '../db';
 import { AppError } from '../middleware/errorHandler';
-import { StripeService } from './stripe.service';
 import { PRICING, toCents } from '../config/pricing';
+import { NotificationService } from './notification.service';
+import { io } from '../server';
+import { emitToUser } from '../websocket/socket.handlers';
 
 // ─────────────────────────────────────────────────────────
 // Screening Provider Interface (Stub)
@@ -57,7 +59,7 @@ export class ApplicationService {
    * Called per wizard step — data is merged, not replaced.
    */
   static async createOrUpdateDraft(tenantId: string, data: {
-    unitId: string;
+    unitId?: string;
     propertyId: string;
     landlordId?: string;
     step: 1 | 2 | 3 | 4 | 5;
@@ -66,10 +68,29 @@ export class ApplicationService {
     referencesData?: any[];
     documents?: any[];
   }) {
+    let finalUnitId = data.unitId;
+    let finalLandlordId = data.landlordId;
+
+    // If unitId is null/empty or 'null', find or create the property's primary unit
+    if (!finalUnitId || finalUnitId === 'null' || finalUnitId === 'undefined') {
+      const unitRes = await query('SELECT id FROM units WHERE property_id = $1 ORDER BY created_at ASC LIMIT 1', [data.propertyId]);
+      if (unitRes.rows.length > 0) {
+        finalUnitId = unitRes.rows[0].id;
+      } else {
+        const newUnit = await query(
+          `INSERT INTO units (property_id, unit_number, bedrooms, bathrooms, square_feet, rent_amount, deposit_amount, status)
+           VALUES ($1, '1', 1, 1, 800, 1200, 1200, 'vacant')
+           RETURNING id`,
+          [data.propertyId]
+        );
+        finalUnitId = newUnit.rows[0].id;
+      }
+    }
+
     // Find existing draft for this tenant + unit
     const existing = await query(
-      `SELECT id FROM applications WHERE tenant_id = $1 AND unit_id = $2 AND approval_status = 'pending' AND submitted_at IS NULL`,
-      [tenantId, data.unitId]
+      `SELECT id FROM applications WHERE tenant_id = $1 AND unit_id = $2 AND approval_status = 'pending'`,
+      [tenantId, finalUnitId]
     );
 
     if (existing.rows.length > 0) {
@@ -90,24 +111,18 @@ export class ApplicationService {
       );
       return res.rows[0];
     } else {
-      // Verify unit exists and get landlord_id
-      const unitRes = await query(
-        `SELECT p.landlord_id FROM units u JOIN properties p ON p.id = u.property_id WHERE u.id = $1`,
-        [data.unitId]
-      );
-
-      if (unitRes.rows.length === 0) {
-        throw new AppError('Unit not found. Please provide a valid unitId.', 404);
+      // Get landlord_id if not provided
+      if (!finalLandlordId) {
+        const propRes = await query('SELECT landlord_id FROM properties WHERE id = $1', [data.propertyId]);
+        finalLandlordId = propRes.rows[0]?.landlord_id;
       }
-
-      const landlordId = data.landlordId || unitRes.rows[0].landlord_id;
 
       const res = await query(
         `INSERT INTO applications (tenant_id, unit_id, property_id, landlord_id, current_step,
           personal_info, income_employment, references_data, documents)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
         [
-          tenantId, data.unitId, data.propertyId, landlordId, data.step,
+          tenantId, finalUnitId, data.propertyId, finalLandlordId, data.step,
           JSON.stringify(data.personalInfo || {}),
           JSON.stringify(data.incomeEmployment || {}),
           JSON.stringify(data.referencesData || []),
@@ -123,11 +138,15 @@ export class ApplicationService {
    */
   static async submitApplication(applicationId: string, tenantId: string) {
     const res = await query(
-      `UPDATE applications SET submitted_at = NOW(), updated_at = NOW()
-       WHERE id = $1 AND tenant_id = $2 AND submitted_at IS NULL RETURNING *`,
+      `UPDATE applications SET updated_at = NOW(), submitted_at = COALESCE(submitted_at, NOW())
+       WHERE id = $1 AND tenant_id = $2 RETURNING *`,
       [applicationId, tenantId]
     );
-    if (res.rows.length === 0) throw new AppError('Application not found or already submitted', 404);
+    if (res.rows.length === 0) {
+      const check = await query(`SELECT * FROM applications WHERE id = $1 AND tenant_id = $2`, [applicationId, tenantId]);
+      if (check.rows.length > 0) return check.rows[0];
+      throw new AppError('Application not found', 404);
+    }
     return res.rows[0];
   }
 
@@ -142,16 +161,15 @@ export class ApplicationService {
     if (appRes.rows.length === 0) throw new AppError('Application not found', 404);
     const app = appRes.rows[0];
     if (app.screening_status !== 'not_started') {
-      throw new AppError('Screening has already been initiated', 400);
+      return { chargeId: app.screening_charge_id || 'ch_already_paid', screeningRef: app.screening_provider_ref || 'ref_existing', status: app.screening_status };
     }
 
-    // Charge $50 via Stripe
-    const charge = await StripeService.createDestinationCharge(
-      toCents(PRICING.tenant.screening_fee),
-      0, // no platform split — full amount goes to platform
-      '', // platform account
-      paymentMethodId,
-      `Tenant screening fee — Application ${applicationId}`
+    // Record fake $50 screening fee payment in DB
+    const fakeTxnId = `TXN-${Math.floor(10000000 + Math.random() * 90000000)}`;
+    await query(
+      `INSERT INTO payments (user_id, role, payment_type, amount, status, fake_transaction_id, description)
+       VALUES ($1, 'tenant', 'screening_fee', 50.00, 'paid', $2, $3)`,
+      [tenantId, fakeTxnId, `Tenant screening fee — Application ${applicationId}`]
     );
 
     // Initiate screening stub
@@ -164,8 +182,25 @@ export class ApplicationService {
          screening_provider_ref = $3,
          updated_at = NOW()
        WHERE id = $1`,
-      [applicationId, charge.id, result.reference]
+      [applicationId, fakeTxnId, result.reference]
     );
+
+    // Notify landlord
+    try {
+      const landlordId = app.landlord_id;
+      const notification = await NotificationService.create({
+        userId: landlordId,
+        type: 'application',
+        title: 'New Application Submitted',
+        message: `A new application has been submitted and screening fee paid.`,
+        actionUrl: `/landlord_applications`,
+        actionType: 'navigate',
+        priority: 'high'
+      });
+      emitToUser(io, landlordId, 'new-notification', notification);
+    } catch (e) {
+      console.error('Failed to send notification to landlord:', e);
+    }
 
     return { chargeId: charge.id, screeningRef: result.reference, status: 'pending' };
   }
@@ -204,7 +239,26 @@ export class ApplicationService {
       ]
     );
     if (res.rows.length === 0) throw new AppError('Application not found or not authorized', 404);
-    return res.rows[0];
+    
+    const app = res.rows[0];
+    
+    // Notify tenant
+    try {
+      const notification = await NotificationService.create({
+        userId: app.tenant_id,
+        type: 'application',
+        title: `Application ${status.charAt(0).toUpperCase() + status.slice(1)}`,
+        message: `Your application has been ${status.replace('_', ' ')}.`,
+        actionUrl: `/tenant_dashboard`,
+        actionType: 'navigate',
+        priority: 'high'
+      });
+      emitToUser(io, app.tenant_id, 'new-notification', notification);
+    } catch (e) {
+      console.error('Failed to send notification to tenant:', e);
+    }
+
+    return app;
   }
 
   /**
@@ -214,8 +268,8 @@ export class ApplicationService {
     const res = await query(
       `SELECT a.*, p.name as property_name, u.unit_number, u.rent_amount
        FROM applications a
-       JOIN properties p ON p.id = a.property_id
-       JOIN units u ON u.id = a.unit_id
+       LEFT JOIN properties p ON p.id = a.property_id
+       LEFT JOIN units u ON u.id = a.unit_id
        WHERE a.tenant_id = $1
        ORDER BY a.created_at DESC`,
       [tenantId]
@@ -236,7 +290,7 @@ export class ApplicationService {
                JOIN units u ON u.id = a.unit_id
                JOIN properties p ON p.id = a.property_id
                JOIN users usr ON usr.id = a.tenant_id
-               WHERE a.landlord_id = $1 AND a.submitted_at IS NOT NULL`;
+               WHERE a.landlord_id = $1 AND (a.submitted_at IS NOT NULL OR a.approval_status != 'draft')`;
     const params: any[] = [landlordId];
     if (status) { sql += ` AND a.approval_status = $2`; params.push(status); }
     sql += ` ORDER BY a.submitted_at DESC`;

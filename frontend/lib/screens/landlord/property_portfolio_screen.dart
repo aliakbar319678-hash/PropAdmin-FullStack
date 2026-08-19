@@ -24,26 +24,21 @@ class _PropertyPortfolioScreenState
     Future.microtask(() {
       ref.read(landlordProvider.notifier).loadProperties();
     });
-    final socketService = SocketService();
-    socketService.connect();
-    final socket = socketService.socket;
-    if (socket != null) {
-      socket.on('property-status-changed', _onPropertyStatusChanged);
-    }
+    // Connect socket and register listener — uses the improved SocketService
+    // which ensures connection before attaching the event handler.
+    SocketService().on('property-status-changed', _onPropertyStatusChanged);
   }
 
   void _onPropertyStatusChanged(dynamic data) {
     if (mounted) {
+      // Reload properties list whenever admin approves or rejects
       ref.read(landlordProvider.notifier).loadProperties();
     }
   }
 
   @override
   void dispose() {
-    final socket = SocketService().socket;
-    if (socket != null) {
-      socket.off('property-status-changed', _onPropertyStatusChanged);
-    }
+    SocketService().off('property-status-changed', _onPropertyStatusChanged);
     super.dispose();
   }
 
@@ -116,9 +111,7 @@ class _PropertyPortfolioScreenState
         elevation: 4,
       ),
       body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: () => ref.read(landlordProvider.notifier).loadProperties(),
-          child: SingleChildScrollView(
+        child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.symmetric(horizontal: pad, vertical: h * 0.02),
             child: Column(
@@ -300,8 +293,7 @@ class _PropertyPortfolioScreenState
           ),
         ),
       ),
-    ),
-  );
+    );
 }
 
   Widget _filterTab(String label, int count, Color? color, double w) {

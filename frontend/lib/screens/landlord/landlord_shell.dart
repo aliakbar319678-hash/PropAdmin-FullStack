@@ -9,7 +9,7 @@ import 'package:tenant_and_landlord_application/screens/landlord/tenant_director
 import 'package:tenant_and_landlord_application/screens/landlord/landlord_applications_screen.dart';
 import 'package:tenant_and_landlord_application/screens/profile_screen.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
-import 'package:tenant_and_landlord_application/widgets/common/tl_bottom_navigation_bar.dart';
+
 
 class LandlordShell extends ConsumerStatefulWidget {
   final int initialIndex;
@@ -104,7 +104,7 @@ class _LandlordShellState extends ConsumerState<LandlordShell> {
           BottomNavigationBarItem(icon: Icon(Icons.home_outlined), activeIcon: Icon(Icons.home_rounded), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.apartment_outlined), activeIcon: Icon(Icons.apartment_rounded), label: 'Properties'),
           BottomNavigationBarItem(icon: Icon(Icons.people_outline_rounded), activeIcon: Icon(Icons.people_rounded), label: 'Tenants'),
-          BottomNavigationBarItem(icon: Icon(Icons.build_outlined), activeIcon: Icon(Icons.build_rounded), label: 'Maintenance'),
+          BottomNavigationBarItem(icon: Icon(Icons.description_outlined), activeIcon: Icon(Icons.description_rounded), label: 'Applications'),
           BottomNavigationBarItem(icon: Icon(Icons.person_outline_rounded), activeIcon: Icon(Icons.person_rounded), label: 'Profile'),
         ],
       ),

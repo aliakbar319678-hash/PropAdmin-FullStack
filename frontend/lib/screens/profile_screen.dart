@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:tenant_and_landlord_application/provider/screens_provider.dart';
+import 'package:tenant_and_landlord_application/provider/home_dashboard_provider.dart';
 import 'package:tenant_and_landlord_application/provider/screens_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
@@ -76,6 +77,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
       if (_newAvatarBytes != null && _newAvatar != null) {
         await notifier.uploadAvatar(_newAvatarBytes!, _newAvatar!.name);
+        ref.read(homeDashboardProvider.notifier).loadProfile();
       }
 
       if (mounted) {
@@ -415,9 +417,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       child: OutlinedButton.icon(
         onPressed: () async {
           await ApiClient().clearToken();
-          if (context.mounted) {
-            Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
-          }
+          if (!mounted) return;
+          Navigator.pushNamedAndRemoveUntil(context, '/role_selection', (route) => false);
         },
         icon: const Icon(Icons.logout_rounded, size: 20),
         label: const Text('Log Out', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),

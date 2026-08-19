@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
+import 'package:tenant_and_landlord_application/core/socket_service.dart';
 
 class HomeDashboardState {
   final String selectedFilter;
@@ -42,6 +43,24 @@ class HomeDashboardState {
 class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   HomeDashboardNotifier() : super(const HomeDashboardState()) {
     loadDashboardData();
+    _setupSocket();
+  }
+
+  void _setupSocket() {
+    SocketService().on('property_feed_updated', _onPropertyFeedUpdated);
+  }
+
+  void _onPropertyFeedUpdated(dynamic data) {
+    loadFeaturedProperties();
+  }
+
+  @override
+  void dispose() {
+    final socket = SocketService().socket;
+    if (socket != null) {
+      socket.off('property_feed_updated', _onPropertyFeedUpdated);
+    }
+    super.dispose();
   }
 
   void selectFilter(String filter) {
@@ -76,9 +95,16 @@ class HomeDashboardNotifier extends StateNotifier<HomeDashboardState> {
   Future<void> loadFeaturedProperties() async {
     try {
       state = state.copyWith(isLoadingProperties: true);
-      final resp = await ApiClient().dio.get(ApiConstants.properties);
+      // Use /properties/search so rent_amount (from units) is included in results
+      final resp = await ApiClient().dio.get(
+        ApiConstants.propertySearch,
+        queryParameters: {'page': 1, 'limit': 50},
+      );
       if (resp.statusCode == 200) {
-        final list = (resp.data['data'] as List?)?.map((e) => e as Map<String, dynamic>).toList() ?? [];
+        final raw = resp.data['data'];
+        final list = (raw is List ? raw : [])
+            .map((e) => e as Map<String, dynamic>)
+            .toList();
         state = state.copyWith(
           featuredProperties: list,
           isLoadingProperties: false,

@@ -5,7 +5,7 @@ import 'package:tenant_and_landlord_application/provider/landlord_state.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:dio/dio.dart';
-import '../../../widgets/common/payment_bottom_sheet.dart';
+import '../../../widgets/common/fake_payment_sheet.dart';
 
 class LeaseManagementScreen extends ConsumerStatefulWidget {
   const LeaseManagementScreen({super.key});
@@ -945,13 +945,13 @@ class _LeaseManagementScreenState extends ConsumerState<LeaseManagementScreen> {
                             
                             setSheetState(() => isLoading = false); // Pause loader for payment
                             
-                            PaymentBottomSheet.show(
-                              context: context,
+                            FakePaymentSheet.show(
+                              context,
                               amount: 25.0, // Renewal fee
                               title: 'Lease Renewal Fee',
-                              subtitle: 'A \$25.00 fee is required to renew this lease.',
-                              type: 'renewal',
-                              onSuccess: () async {
+                              description: 'A \$25.00 fee is required to renew this lease.',
+                              paymentType: 'renewal_fee',
+                              onSuccess: (txnId) async {
                                 setSheetState(() => isLoading = true);
                                 final messenger = ScaffoldMessenger.of(context);
                                 try {

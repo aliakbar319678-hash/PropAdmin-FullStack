@@ -103,8 +103,12 @@ class _LocationPickerDialogState extends State<LocationPickerDialog> {
           'format': 'json',
           'addressdetails': 1,
           'limit': 5,
+          'countrycodes': 'us',
         },
-        options: Options(headers: {'User-Agent': 'TenantLandlordApp/1.0'}),
+        options: Options(headers: {
+          'User-Agent': 'TenantLandlordApp/1.0',
+          'Accept-Language': 'en-US,en;q=0.9',
+        }),
       );
       if (response.statusCode == 200) {
         final data = response.data as List;

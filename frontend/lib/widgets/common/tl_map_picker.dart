@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -24,6 +25,7 @@ class _TLMapPickerState extends State<TLMapPicker> {
   bool _isLoading = false;
   bool _isSearching = false;
   List<Map<String, dynamic>> _suggestions = [];
+  Timer? _debounceTimer;
 
   @override
   void initState() {
@@ -33,6 +35,7 @@ class _TLMapPickerState extends State<TLMapPicker> {
 
   @override
   void dispose() {
+    _debounceTimer?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -178,31 +181,43 @@ class _TLMapPickerState extends State<TLMapPicker> {
   }
 
   Future<void> _fetchSuggestions(String query) async {
+    if (_debounceTimer?.isActive ?? false) _debounceTimer!.cancel();
+
     if (query.trim().isEmpty) {
       setState(() => _suggestions = []);
       return;
     }
-    try {
-      final res = await Dio().get(
-        'https://nominatim.openstreetmap.org/search',
-        queryParameters: {
-          'q': query,
-          'format': 'json',
-          'addressdetails': 1,
-          'limit': 5,
-        },
-      );
-      if (res.statusCode == 200) {
-        final List data = res.data;
-        if (mounted) {
-          setState(() {
-            _suggestions = List<Map<String, dynamic>>.from(data);
-          });
+
+    _debounceTimer = Timer(const Duration(milliseconds: 600), () async {
+      try {
+        final res = await Dio().get(
+          'https://nominatim.openstreetmap.org/search',
+          queryParameters: {
+            'q': query,
+            'format': 'json',
+            'addressdetails': 1,
+            'limit': 5,
+            'countrycodes': 'us',
+          },
+          options: Options(
+            headers: {
+              'User-Agent': 'PropAdminApp/1.0',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+          ),
+        );
+        if (res.statusCode == 200) {
+          final List data = res.data;
+          if (mounted) {
+            setState(() {
+              _suggestions = List<Map<String, dynamic>>.from(data);
+            });
+          }
         }
+      } catch (_) {
+        // Ignore errors for suggestions
       }
-    } catch (_) {
-      // Ignore errors for suggestions
-    }
+    });
   }
 
   @override

@@ -16,44 +16,7 @@ class _LandlordCalendarScreenState extends ConsumerState<LandlordCalendarScreen>
   String _selectedTag = 'All';
   bool _isLoading = false;
 
-  List<Map<String, dynamic>> _events = [
-    {
-      'id': 'evt-1',
-      'title': 'Lease Renewal - Sarah Connor',
-      'type': 'Lease Expiry',
-      'date': '2026-08-01',
-      'time': '10:00 AM',
-      'property': 'Sunset Heights - Unit 8B',
-      'description': 'Final lease agreement sign-off and key handover.',
-    },
-    {
-      'id': 'evt-2',
-      'title': 'Plumbing Repair Work Order',
-      'type': 'Maintenance',
-      'date': '2026-07-29',
-      'time': '02:30 PM',
-      'property': 'Green Valley Apartments - Unit 2A',
-      'description': 'Apex Plumbing assigned to fix kitchen drain leak.',
-    },
-    {
-      'id': 'evt-3',
-      'title': 'Move-Out Inspection - Robert Vance',
-      'type': 'Inspection',
-      'date': '2026-07-30',
-      'time': '11:00 AM',
-      'property': 'Grand Park Tower - Unit 4C',
-      'description': 'Move-out walkthrough inspection and security deposit assessment.',
-    },
-    {
-      'id': 'evt-4',
-      'title': 'Prospective Showing - John Doe',
-      'type': 'Property Showing',
-      'date': '2026-08-02',
-      'time': '04:00 PM',
-      'property': 'Sunset Heights - Unit 3A',
-      'description': 'Showing vacant 2BD unit to prospective tenant.',
-    },
-  ];
+  List<Map<String, dynamic>> _events = [];
 
   @override
   void initState() {
@@ -68,14 +31,13 @@ class _LandlordCalendarScreenState extends ConsumerState<LandlordCalendarScreen>
       if (response.data != null && response.data['data'] is List) {
         final List<dynamic> raw = response.data['data'];
         final fetched = raw.map((item) => item as Map<String, dynamic>).toList();
-        if (fetched.isNotEmpty && mounted) {
-          setState(() {
-            _events = fetched;
-          });
+        if (mounted) {
+          setState(() { _events = fetched; });
         }
       }
     } catch (_) {
-      // Keep rich fallback mock data
+      // Show empty state — no fake fallback
+      if (mounted) setState(() => _events = []);
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

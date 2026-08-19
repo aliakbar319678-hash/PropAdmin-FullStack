@@ -17,8 +17,8 @@ const router = Router();
 router.post('/draft', authenticate, requireRole('tenant'), async (req: AuthRequest, res, next) => {
   try {
     const { unitId, propertyId, landlordId, step, personalInfo, incomeEmployment, referencesData, documents } = req.body;
-    if (!unitId || !propertyId || !step) {
-      return res.status(400).json({ success: false, message: 'unitId, propertyId and step are required' });
+    if (!propertyId || !step) {
+      return res.status(400).json({ success: false, message: 'propertyId and step are required' });
     }
     const app = await ApplicationService.createOrUpdateDraft(req.user!.id, {
       unitId, propertyId, landlordId, step, personalInfo, incomeEmployment, referencesData, documents,

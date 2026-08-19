@@ -8,7 +8,8 @@ import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 
 import '../../../widgets/common/tl_map_picker.dart';
 import '../../../utils/country_data.dart';
-import '../../../widgets/common/payment_bottom_sheet.dart';
+import '../../../widgets/common/fake_payment_sheet.dart';
+
 
 class AddPropertyScreen extends ConsumerStatefulWidget {
   const AddPropertyScreen({super.key});
@@ -168,8 +169,13 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
 
       if (mounted) {
         setState(() => _currentStep = 1);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Property added successfully!')),
+        FakePaymentSheet.show(
+          context,
+          title: 'Property Listing Fee',
+          amount: 9.99,
+          paymentType: 'listing_fee',
+          description: 'One-time listing fee for new property submission',
+          metadata: {'propertyId': _createdPropertyId},
         );
       }
     } catch (e) {
@@ -467,6 +473,7 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                 width: double.infinity,
                 child: OutlinedButton.icon(
                   onPressed: () async {
+                    FocusScope.of(context).unfocus();
                     final res = await Navigator.push<Map<String, String>>(
                       context,
                       MaterialPageRoute(builder: (_) => const TLMapPicker()),
@@ -509,6 +516,9 @@ class _AddPropertyScreenState extends ConsumerState<AddPropertyScreen> {
                           ),
                         );
                       }
+                    }
+                    if (mounted) {
+                      FocusScope.of(context).unfocus();
                     }
                   },
                   style: OutlinedButton.styleFrom(

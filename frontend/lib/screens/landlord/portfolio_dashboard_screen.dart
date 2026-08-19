@@ -22,12 +22,6 @@ class PortfolioDashboardScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'fab_dashboard',
-        onPressed: () => AppNavigator.pushNamed(context, AppRoutes.landlordChatbot),
-        backgroundColor: AppColors.primary,
-        child: const Icon(Icons.smart_toy_rounded, color: Colors.white),
-      ),
       body: SafeArea(
         child: RefreshIndicator(
           color: AppColors.primary,
@@ -147,15 +141,6 @@ class _PortfolioHeader extends ConsumerWidget {
         ),
         Row(
           children: [
-            IconButton(
-              onPressed: () => AppNavigator.pushNamed(context, AppRoutes.landlordChatbot),
-              icon: const Icon(Icons.smart_toy_outlined, color: AppColors.primary),
-              style: IconButton.styleFrom(
-                backgroundColor: AppColors.white,
-                shape: const CircleBorder(),
-              ),
-            ),
-            const SizedBox(width: 8),
             IconButton(
               onPressed: () => AppNavigator.toNotifications(context),
               icon: Badge(
@@ -468,6 +453,34 @@ class _QuickActionsSection extends StatelessWidget {
                 icon: const Icon(Icons.logout_rounded, size: 20),
                 label: const Text('Move-Out', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600)),
               ),
+            ),
+          ],
+        ),
+        SizedBox(height: h * 0.012),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  // Navigate to the Applications tab by updating shell index
+                  // Wait, we don't have direct access to shell index from here easily unless we pop and pushNamed. 
+                  // Let's use pushNamed to the applications screen or route.
+                  AppNavigator.pushNamed(context, '/landlord_applications');
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primary,
+                  foregroundColor: AppColors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  elevation: 0,
+                ),
+                icon: const Icon(Icons.description_outlined, size: 20),
+                label: const Text('Applications', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600)),
+              ),
+            ),
+            SizedBox(width: w * 0.03),
+            const Expanded(
+              child: SizedBox(), // Placeholder for symmetric layout
             ),
           ],
         ),

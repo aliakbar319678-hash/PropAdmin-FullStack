@@ -13,8 +13,8 @@ class TLPropertyCard extends StatelessWidget {
   final double? sqft;
   final String? status;
   final VoidCallback? onTap;
-  final bool isBookmarked;
-  final VoidCallback? onBookmarkToggle;
+  final bool isSaved;
+  final VoidCallback? onSaveToggle;
 
   const TLPropertyCard({
     super.key,
@@ -27,8 +27,8 @@ class TLPropertyCard extends StatelessWidget {
     this.sqft,
     this.status,
     this.onTap,
-    this.isBookmarked = false,
-    this.onBookmarkToggle,
+    this.isSaved = false,
+    this.onSaveToggle,
   });
 
   @override
@@ -62,12 +62,12 @@ class TLPropertyCard extends StatelessWidget {
                   left: 12,
                   child: TLStatusBadge(status: status!),
                 ),
-              if (onBookmarkToggle != null)
+              if (onSaveToggle != null)
                 Positioned(
                   top: 10,
                   right: 10,
                   child: GestureDetector(
-                    onTap: onBookmarkToggle,
+                    onTap: onSaveToggle,
                     child: Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
@@ -81,9 +81,9 @@ class TLPropertyCard extends StatelessWidget {
                         ],
                       ),
                       child: Icon(
-                        isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                        isSaved ? Icons.favorite : Icons.favorite_border_rounded,
                         size: 18,
-                        color: isBookmarked ? AppColors.secondary : AppColors.textPrimary,
+                        color: isSaved ? AppColors.error : AppColors.textPrimary,
                       ),
                     ),
                   ),

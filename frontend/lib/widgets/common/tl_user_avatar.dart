@@ -15,7 +15,9 @@ class TLUserAvatar extends ConsumerWidget {
     return CircleAvatar(
       radius: radius,
       backgroundImage: state.avatarUrl.isNotEmpty
-          ? NetworkImage('${ApiConstants.baseUrl}${state.avatarUrl}')
+          ? NetworkImage(state.avatarUrl.startsWith('http')
+              ? state.avatarUrl
+              : '${ApiConstants.baseUrl.replaceAll('/api/v1', '')}${state.avatarUrl.startsWith('/') ? state.avatarUrl : '/${state.avatarUrl}'}')
           : null,
       child: state.avatarUrl.isEmpty
           ? Icon(Icons.person, size: radius * 1.2, color: AppColors.textSecondary)

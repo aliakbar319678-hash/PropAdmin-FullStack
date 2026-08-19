@@ -8,6 +8,7 @@ import 'package:tenant_and_landlord_application/widgets/common/tl_bottom_navigat
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_dashboard_screen.dart';
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_pay_rent_screen.dart';
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_create_ticket_screen.dart';
+import 'package:tenant_and_landlord_application/screens/chat_list_screen.dart';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:tenant_and_landlord_application/screens/tenant/tenant_saved_properties_screen.dart';
@@ -77,8 +78,8 @@ class _TenantShellState extends State<TenantShell> {
     final tenantItems = const [
       (Icons.home_rounded, Icons.home_outlined, 'Home'),
       (Icons.search_rounded, Icons.search_outlined, 'Search'),
+      (Icons.chat_bubble_rounded, Icons.chat_bubble_outline_rounded, 'Chat'),
       (Icons.payment_rounded, Icons.payment_outlined, 'Pay Rent'),
-      (Icons.build_rounded, Icons.build_outlined, 'Tickets'),
       (Icons.person_rounded, Icons.person_outline_rounded, 'Profile'),
     ];
 
@@ -90,9 +91,9 @@ class _TenantShellState extends State<TenantShell> {
 
     final tenantPages = const [
       TenantDashboardScreen(),
-      HomeDashboardScreen(), 
+      HomeDashboardScreen(),
+      ChatListScreen(),
       TenantPayRentScreen(),
-      TenantCreateTicketScreen(),
       ProfileScreen(),
     ];
 

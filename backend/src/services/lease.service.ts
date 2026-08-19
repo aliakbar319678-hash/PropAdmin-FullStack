@@ -66,11 +66,11 @@ export class LeaseService {
       FROM leases l
       JOIN properties p ON p.id = l.property_id
       JOIN units u ON u.id = l.unit_id
-      WHERE l.tenant_id = $1 AND l.status IN ('active', 'expiring')
+      WHERE l.tenant_id = $1
       ORDER BY l.created_at DESC
       LIMIT 1
     `, [tenantId]);
-    if (res.rows.length === 0) throw new AppError('No active lease found', 404);
+    if (res.rows.length === 0) throw new AppError('No lease found', 404);
     return res.rows[0];
   }
 

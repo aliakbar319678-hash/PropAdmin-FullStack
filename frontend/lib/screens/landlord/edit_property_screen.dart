@@ -37,6 +37,9 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
   bool _requirePriceChange = false;
   bool _requireAddressChange = false;
   bool _requireImageChange = false;
+  bool _requireUnitChange = false;
+
+  bool _hasResolvedRejection = false;
 
   final _houseBedsCtrl = TextEditingController();
   final _houseBathsCtrl = TextEditingController();
@@ -90,6 +93,7 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
           if (r.contains('price') || r.contains('rent') || r.contains('amount')) _requirePriceChange = true;
           if (r.contains('address') || r.contains('location') || r.contains('city')) _requireAddressChange = true;
           if (r.contains('image') || r.contains('photo') || r.contains('picture') || r.contains('pic')) _requireImageChange = true;
+          if (r.contains('unit') || r.contains('room') || r.contains('bath') || r.contains('bed')) _requireUnitChange = true;
         }
         _nameCtrl.text = _property.name;
         _descCtrl.text = _property.description;
@@ -201,6 +205,26 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
     if (_requireImageChange && _pickedImageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please upload a new Image as requested by Admin.'), backgroundColor: AppColors.error));
       return;
+    }
+
+    final isRejected = _property.verificationStatus == 'rejected' || _property.verificationStatus == 'needs_revision';
+    if (isRejected) {
+      if (!_hasResolvedRejection) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You must confirm that you have resolved the Admin\'s rejection reason before resubmitting.'), backgroundColor: AppColors.error));
+        return;
+      }
+
+      bool isDirty = _nameCtrl.text.trim() != _property.name ||
+          _descCtrl.text.trim() != _property.description ||
+          _priceCtrl.text.trim() != (_property.monthlyRent > 0 ? _property.monthlyRent.toStringAsFixed(0) : '') ||
+          _addressCtrl.text.trim() != (_property.address.split(', ').isNotEmpty ? _property.address.split(', ')[0] : '') ||
+          _pickedImageBytes != null ||
+          _selectedType != (_property.type.isNotEmpty ? _property.type.toLowerCase() : 'apartment');
+
+      if (!isDirty && !_requireUnitChange) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('You have not made any changes to the property. Please fulfill the rejection reason.'), backgroundColor: AppColors.error));
+        return;
+      }
     }
 
     final isApproved = _property.verificationStatus == 'approved';
@@ -436,6 +460,22 @@ class _EditPropertyScreenState extends ConsumerState<EditPropertyScreen> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+
+              if (_property.verificationStatus == 'rejected' || _property.verificationStatus == 'needs_revision')
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  child: CheckboxListTile(
+                    title: const Text(
+                      'I confirm that I have resolved the admin\'s requested changes and updated the details accordingly.',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
+                    ),
+                    value: _hasResolvedRejection,
+                    onChanged: (val) => setState(() => _hasResolvedRejection = val ?? false),
+                    activeColor: AppColors.primary,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
                   ),
                 ),
 

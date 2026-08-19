@@ -6,6 +6,7 @@ import 'package:tenant_and_landlord_application/provider/payment_maintenance_sta
 import 'package:tenant_and_landlord_application/provider/tenant_lease_provider.dart';
 import 'package:tenant_and_landlord_application/theme/apptheme.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_bottom_navigation_bar.dart';
+import 'package:tenant_and_landlord_application/widgets/common/fake_payment_sheet.dart';
 
 class PayRentScreen extends ConsumerWidget {
   const PayRentScreen({super.key});
@@ -328,33 +329,19 @@ class PayRentScreen extends ConsumerWidget {
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
-                         onPressed: state.isLoading
-                             ? null
-                             : () async {
-                                 try {
-                                   final success = await notif.payNow(
-                                     leaseId: lease.leaseId,
-                                     amount: lease.rentAmount,
-                                   );
-                                   if (success && context.mounted) {
-                                     ScaffoldMessenger.of(context).showSnackBar(
-                                       const SnackBar(
-                                         content: Text('Payment submitted successfully!'),
-                                         backgroundColor: Colors.green,
-                                       ),
-                                     );
-                                   }
-                                 } catch (e) {
-                                   if (context.mounted) {
-                                     ScaffoldMessenger.of(context).showSnackBar(
-                                       SnackBar(
-                                         content: Text(e.toString().replaceFirst('Exception: ', '')),
-                                         backgroundColor: AppColors.error,
-                                       ),
-                                     );
-                                   }
-                                 }
-                               },
+                         onPressed: () {
+                           FakePaymentSheet.show(
+                             context,
+                             title: 'Monthly Rent Payment',
+                             amount: lease.rentAmount > 0 ? lease.rentAmount : 1200.00,
+                             paymentType: 'rent',
+                             description: 'Monthly rent for ${lease.propertyName.isNotEmpty ? lease.propertyName : "Property"}',
+                             metadata: {'leaseId': lease.leaseId},
+                             onSuccess: (txnId) {
+                               ref.invalidate(tenantLeaseProvider);
+                             },
+                           );
+                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           elevation: 0,

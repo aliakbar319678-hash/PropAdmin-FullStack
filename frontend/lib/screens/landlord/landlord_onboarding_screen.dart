@@ -9,6 +9,7 @@ import 'package:tenant_and_landlord_application/widgets/common/onboarding_progre
 import 'package:tenant_and_landlord_application/core/api_client.dart';
 import 'package:tenant_and_landlord_application/core/api_constants.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_map_picker.dart';
+import 'package:tenant_and_landlord_application/widgets/common/fake_payment_sheet.dart';
 
 class LandlordOnboardingScreen extends ConsumerStatefulWidget {
   const LandlordOnboardingScreen({super.key});
@@ -272,13 +273,16 @@ class _LandlordOnboardingScreenState extends ConsumerState<LandlordOnboardingScr
         }
       }
 
-      messenger.showSnackBar(
-        const SnackBar(
-          content: Text('Onboarding submitted successfully!'),
-          backgroundColor: Colors.green,
-        ),
+      FakePaymentSheet.show(
+        context,
+        title: 'Landlord Setup Fee',
+        amount: 49.99,
+        paymentType: 'setup_fee',
+        description: 'One-time registration & platform setup fee',
+        onSuccess: (txnId) {
+          navigator.pushNamedAndRemoveUntil('/landlord_pending_approval', (route) => false);
+        },
       );
-      navigator.pushNamedAndRemoveUntil('/landlord_pending_approval', (route) => false);
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(

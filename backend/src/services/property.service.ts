@@ -18,23 +18,40 @@ export class PropertyService {
   }
 
   static async search(filters: any) {
-    let sql = `SELECT p.*, u.id as unit_id, u.unit_number, u.bedrooms, u.bathrooms, u.square_feet, u.rent_amount, u.status as unit_status
+    let sql = `SELECT 
+                 p.*,
+                 p.name as title,
+                 COALESCE(p.address_line1, p.city, 'Unknown Address') as location,
+                 COALESCE(u.id, p.id) as unit_id,
+                 COALESCE(u.unit_number, '1') as unit_number,
+                 COALESCE(u.bedrooms, 0) as bedrooms,
+                 COALESCE(u.bathrooms, 0) as bathrooms,
+                 COALESCE(u.square_feet, 0) as square_feet,
+                 COALESCE(u.rent_amount, 0) as rent_amount,
+                 COALESCE(u.rent_amount, 0) as price,
+                 COALESCE(u.rent_amount, 0) as monthly_rent,
+                 COALESCE(u.status, 'vacant') as unit_status
                FROM properties p
-               JOIN units u ON u.property_id = p.id
-               WHERE p.status = 'active' AND p.verification_status = 'approved' AND u.status = 'vacant'`;
+               LEFT JOIN LATERAL (
+                 SELECT * FROM units 
+                 WHERE property_id = p.id 
+                 ORDER BY rent_amount ASC 
+                 LIMIT 1
+               ) u ON true
+               WHERE p.status = 'active' AND p.verification_status = 'approved'`;
     const params: any[] = [];
     let idx = 1;
 
     if (filters.priceMin !== undefined || filters.priceMax !== undefined) {
-      sql += ` AND u.rent_amount BETWEEN $${idx++} AND $${idx++}`;
+      sql += ` AND COALESCE(u.rent_amount, 0) BETWEEN $${idx++} AND $${idx++}`;
       params.push(filters.priceMin || 0, filters.priceMax || 999999);
     }
     if (filters.beds !== undefined) {
-      sql += ` AND u.bedrooms >= $${idx++}`;
+      sql += ` AND COALESCE(u.bedrooms, 0) >= $${idx++}`;
       params.push(filters.beds);
     }
     if (filters.baths !== undefined) {
-      sql += ` AND u.bathrooms >= $${idx++}`;
+      sql += ` AND COALESCE(u.bathrooms, 0) >= $${idx++}`;
       params.push(filters.baths);
     }
     if (filters.radiusKm && filters.lat && filters.lng) {
@@ -52,7 +69,7 @@ export class PropertyService {
       params.push(JSON.stringify(['pets']));
     }
     if (filters.availableFrom) {
-      sql += ` AND u.available_date <= $${idx++}`;
+      sql += ` AND COALESCE(u.available_date, p.created_at) <= $${idx++}`;
       params.push(filters.availableFrom);
     }
 
@@ -60,17 +77,20 @@ export class PropertyService {
     const total = parseInt(countRes.rows[0].count, 10);
 
     const sortMap: Record<string, string> = {
-      price_asc: 'u.rent_amount ASC',
-      price_desc: 'u.rent_amount DESC',
+      price_asc: 'COALESCE(u.rent_amount, 0) ASC',
+      price_desc: 'COALESCE(u.rent_amount, 0) DESC',
       newest: 'p.created_at DESC',
       relevance: 'p.created_at DESC',
     };
     sql += ` ORDER BY ${sortMap[filters.sort] || sortMap.relevance}`;
+    
+    const limit = parseInt(filters.limit, 10) || 50;
+    const page = parseInt(filters.page, 10) || 1;
     sql += ` LIMIT $${idx++} OFFSET $${idx++}`;
-    params.push(filters.limit, (filters.page - 1) * filters.limit);
+    params.push(limit, (page - 1) * limit);
 
     const res = await query(sql, params);
-    return { data: res.rows, meta: { total, page: filters.page, limit: filters.limit, pages: Math.ceil(total / filters.limit) } };
+    return { data: res.rows, meta: { total, page, limit, pages: Math.ceil(total / limit) } };
   }
 
   static async getById(id: string, filterVacantOnly: boolean = false) {
@@ -108,15 +128,42 @@ export class PropertyService {
   }
 
   static async saveProperty(userId: string, propertyId: string) {
-    await query('INSERT INTO saved_properties (user_id, property_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, propertyId]);
-    return { saved: true };
+    const existing = await query('SELECT 1 FROM saved_properties WHERE user_id = $1 AND property_id = $2', [userId, propertyId]);
+    if (existing.rows.length > 0) {
+      await query('DELETE FROM saved_properties WHERE user_id = $1 AND property_id = $2', [userId, propertyId]);
+      return { saved: false, message: 'Property removed from saved' };
+    } else {
+      await query('INSERT INTO saved_properties (user_id, property_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [userId, propertyId]);
+      return { saved: true, message: 'Property saved successfully' };
+    }
+  }
+
+  static async unsaveProperty(userId: string, propertyId: string) {
+    await query('DELETE FROM saved_properties WHERE user_id = $1 AND property_id = $2', [userId, propertyId]);
+    return { saved: false, message: 'Property removed from saved' };
   }
 
   static async getSaved(userId: string) {
     const res = await query(
-      `SELECT p.* FROM properties p
+      `SELECT p.*,
+              p.name as title,
+              COALESCE(p.address_line1, p.city, 'Unknown Address') as location,
+              COALESCE(u.rent_amount, 0) as rent_amount,
+              COALESCE(u.rent_amount, 0) as monthly_rent,
+              COALESCE(u.rent_amount, 0) as price,
+              COALESCE(u.bedrooms, 0) as bedrooms,
+              COALESCE(u.bathrooms, 0) as bathrooms,
+              COALESCE(u.square_feet, 0) as square_feet
+       FROM properties p
        JOIN saved_properties sp ON sp.property_id = p.id
-       WHERE sp.user_id = $1`,
+       LEFT JOIN LATERAL (
+         SELECT * FROM units 
+         WHERE property_id = p.id 
+         ORDER BY rent_amount ASC 
+         LIMIT 1
+       ) u ON true
+       WHERE sp.user_id = $1
+       ORDER BY sp.created_at DESC`,
       [userId]
     );
     return res.rows;
@@ -252,5 +299,4 @@ export class PropertyService {
       return res.rows[0];
     });
   }
-
 }

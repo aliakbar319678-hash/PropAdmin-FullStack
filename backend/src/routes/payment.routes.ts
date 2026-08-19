@@ -1,319 +1,203 @@
 import { Router } from 'express';
-import { authenticate, AuthRequest } from '../middleware/auth';
+import { authenticate, AuthRequest, requireRole } from '../middleware/auth';
 import { query } from '../db';
-import { config } from '../config';
-import Stripe from 'stripe';
 
 const router = Router();
-const stripe = new Stripe(config.stripe.secretKey || 'dummy_key', {
-  apiVersion: '2023-08-16', // Adjust based on installed version or standard
-});
 
-// Helper function to get or create stripe customer
-async function getOrCreateStripeCustomer(userId: string, email: string): Promise<string> {
-  const result = await query('SELECT stripe_customer_id FROM users WHERE id = $1', [userId]);
-  let customerId = result.rows[0]?.stripe_customer_id;
-
-  if (!customerId) {
-    const roleResult = await query('SELECT role FROM user_roles WHERE user_id = $1', [userId]);
-    const userRole = roleResult.rows[0]?.role || 'unknown';
-
-    const customer = await stripe.customers.create({
-      email: email,
-      metadata: { 
-        userId,
-        role: userRole
-      },
-    });
-    customerId = customer.id;
-    await query('UPDATE users SET stripe_customer_id = $1 WHERE id = $2', [customerId, userId]);
-  }
-  return customerId;
+// ── Helper: generate fake transaction ID ──────────────────────────────────────
+function generateTxnId(): string {
+  const num = Math.floor(10000000 + Math.random() * 90000000);
+  return `TXN-${num}`;
 }
 
-// 1. POST /setup-intent & /setup-autopay: Add a custom card
-const setupIntentHandler = async (req: AuthRequest, res: any, next: any) => {
+// ── Helper: detect card type from card number ─────────────────────────────────
+function detectCardType(cardNumber: string): string {
+  const cleaned = cardNumber.replace(/\s/g, '');
+  if (cleaned.startsWith('4')) return 'Visa';
+  if (cleaned.startsWith('5') || cleaned.startsWith('2')) return 'Mastercard';
+  if (cleaned.startsWith('3')) return 'Amex';
+  return 'Visa';
+}
+
+// ── 1. GET /payments/saved-card — Check if user has a saved card ──────────────
+router.get('/saved-card', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const userId = req.user!.id;
-    const email = req.user!.email;
+    const role = req.user!.activeRole || req.user!.roles?.[0] || 'tenant';
+    const result = await query(
+      'SELECT * FROM saved_cards WHERE user_id = $1 AND role = $2',
+      [userId, role]
+    );
+    if (result.rows.length > 0) {
+      res.json({ success: true, hasCard: true, card: result.rows[0] });
+    } else {
+      res.json({ success: true, hasCard: false, card: null });
+    }
+  } catch (e) { next(e); }
+});
 
-    const customerId = await getOrCreateStripeCustomer(userId, email);
+// ── 2. POST /payments/saved-card — Save card after first payment ──────────────
+router.post('/saved-card', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.activeRole || req.user!.roles?.[0] || 'tenant';
+    const { cardholderName, cardNumber, cardExpiry } = req.body;
 
-    // Create an ephemeral key for the Customer
-    const ephemeralKey = await stripe.ephemeralKeys.create(
-      { customer: customerId },
-      { apiVersion: '2023-08-16' }
+    if (!cardholderName || !cardNumber || !cardExpiry) {
+      return res.status(400).json({ success: false, message: 'Card details are required' });
+    }
+
+    const cleaned = cardNumber.replace(/\s/g, '');
+    const last4 = cleaned.slice(-4);
+    const cardType = detectCardType(cleaned);
+
+    // Upsert: if card exists update it, else insert
+    const result = await query(
+      `INSERT INTO saved_cards (user_id, role, cardholder_name, card_last4, card_expiry, card_type)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (user_id, role) DO UPDATE SET
+         cardholder_name = EXCLUDED.cardholder_name,
+         card_last4 = EXCLUDED.card_last4,
+         card_expiry = EXCLUDED.card_expiry,
+         card_type = EXCLUDED.card_type,
+         updated_at = NOW()
+       RETURNING *`,
+      [userId, role, cardholderName, last4, cardExpiry, cardType]
+    );
+    res.json({ success: true, card: result.rows[0] });
+  } catch (e) { next(e); }
+});
+
+// ── 3. PUT /payments/saved-card — Update (change) saved card ─────────────────
+router.put('/saved-card', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.activeRole || req.user!.roles?.[0] || 'tenant';
+    const { cardholderName, cardNumber, cardExpiry } = req.body;
+
+    if (!cardholderName || !cardNumber || !cardExpiry) {
+      return res.status(400).json({ success: false, message: 'Card details are required' });
+    }
+
+    const cleaned = cardNumber.replace(/\s/g, '');
+    const last4 = cleaned.slice(-4);
+    const cardType = detectCardType(cleaned);
+
+    const result = await query(
+      `UPDATE saved_cards SET
+         cardholder_name = $1, card_last4 = $2, card_expiry = $3,
+         card_type = $4, updated_at = NOW()
+       WHERE user_id = $5 AND role = $6
+       RETURNING *`,
+      [cardholderName, last4, cardExpiry, cardType, userId, role]
     );
 
-    // Create a SetupIntent to save a card
-    const setupIntent = await stripe.setupIntents.create({
-      customer: customerId,
-      payment_method_types: ['card'],
-      usage: 'off_session',
-    });
-
-    res.json({
-      status: 'success',
-      client_secret: setupIntent.client_secret,
-      ephemeral_key: ephemeralKey.secret,
-      customer_id: customerId,
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-router.post('/setup-intent', authenticate, setupIntentHandler);
-router.post('/setup-autopay', authenticate, setupIntentHandler);
-
-// 2. GET /cards: Display saved cards (including default flag)
-router.get('/cards', authenticate, async (req: AuthRequest, res, next) => {
-  try {
-    const userId = req.user!.id;
-    const result = await query('SELECT stripe_customer_id FROM users WHERE id = $1', [userId]);
-    const customerId = result.rows[0]?.stripe_customer_id;
-
-    if (!customerId) {
-      return res.json({ status: 'success', cards: [] });
+    if (result.rows.length === 0) {
+      // Insert if doesn't exist yet
+      const insertResult = await query(
+        `INSERT INTO saved_cards (user_id, role, cardholder_name, card_last4, card_expiry, card_type)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+        [userId, role, cardholderName, last4, cardExpiry, cardType]
+      );
+      return res.json({ success: true, card: insertResult.rows[0] });
     }
-
-    // Retrieve Stripe customer to check for default payment method
-    const customer = await stripe.customers.retrieve(customerId);
-    const defaultPaymentMethod = (customer as Stripe.Customer).invoice_settings?.default_payment_method;
-
-    const paymentMethods = await stripe.paymentMethods.list({
-      customer: customerId,
-      type: 'card',
-    });
-
-    const cards = paymentMethods.data.map(pm => ({
-      id: pm.id,
-      brand: pm.card?.brand,
-      last4: pm.card?.last4,
-      exp_month: pm.card?.exp_month,
-      exp_year: pm.card?.exp_year,
-      is_default: pm.id === defaultPaymentMethod,
-    }));
-
-    res.json({ status: 'success', cards });
-  } catch (error) {
-    next(error);
-  }
+    res.json({ success: true, card: result.rows[0] });
+  } catch (e) { next(e); }
 });
 
-// 3. POST /cards/default: Set a card as primary/default
-router.post('/cards/default', authenticate, async (req: AuthRequest, res, next) => {
+// ── 4. POST /payments/process — Process any fake payment ─────────────────────
+router.post('/process', authenticate, async (req: AuthRequest, res, next) => {
   try {
-    const { payment_method_id } = req.body;
     const userId = req.user!.id;
+    const role = req.user!.activeRole || req.user!.roles?.[0] || 'tenant';
+    const {
+      paymentType,
+      amount,
+      description,
+      cardLast4,
+      metadata,
+    } = req.body;
 
-    if (!payment_method_id) {
-      return res.status(400).json({ status: 'error', message: 'Payment method ID is required.' });
+    if (!paymentType || !amount || amount <= 0) {
+      return res.status(400).json({ success: false, message: 'Payment type and valid amount are required' });
     }
 
-    const result = await query('SELECT stripe_customer_id FROM users WHERE id = $1', [userId]);
-    const customerId = result.rows[0]?.stripe_customer_id;
+    const fakeTxnId = generateTxnId();
 
-    if (!customerId) {
-      return res.status(400).json({ status: 'error', message: 'Customer not found.' });
-    }
-
-    // Set as default payment method in Stripe customer settings
-    await stripe.customers.update(customerId, {
-      invoice_settings: {
-        default_payment_method: payment_method_id,
-      },
-    });
-
-    res.json({ status: 'success', message: 'Default payment method updated successfully.' });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// 4. DELETE /cards/:id: Delete a saved card
-router.delete('/cards/:id', authenticate, async (req: AuthRequest, res, next) => {
-  try {
-    const { id } = req.params;
-    
-    // Detach the payment method
-    await stripe.paymentMethods.detach(id);
-
-    res.json({ status: 'success', message: 'Card deleted successfully.' });
-  } catch (error) {
-    next(error);
-  }
-});
-
-// 5. POST /charge & POST /pay-rent: Process a payment and log pending transaction in DB
-const chargeHandler = async (req: AuthRequest, res: any, next: any) => {
-  let localTxId: string | null = null;
-  try {
-    const { amount, payment_method_id, payee_id, property_id, unit_id, lease_id, type } = req.body;
-    const userId = req.user!.id;
-    
-    if (!amount || amount <= 0) {
-      return res.status(400).json({ status: 'error', message: 'Invalid amount.' });
-    }
-
-    const result = await query('SELECT stripe_customer_id FROM users WHERE id = $1', [userId]);
-    const customerId = result.rows[0]?.stripe_customer_id;
-
-    if (!customerId) {
-      return res.status(400).json({ status: 'error', message: 'Customer not found.' });
-    }
-
-    const txType = type || 'rent';
-    const currency = 'USD';
-
-    // 1. Create a pending transaction record in local database
-    const dbTx = await query(
-      `INSERT INTO transactions (payer_id, payee_id, property_id, unit_id, lease_id, type, amount, currency, status, gateway, metadata)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'stripe', $9)
-       RETURNING id`,
+    const result = await query(
+      `INSERT INTO payments (user_id, role, payment_type, amount, status, fake_transaction_id, card_last4, description, metadata)
+       VALUES ($1, $2, $3, $4, 'paid', $5, $6, $7, $8)
+       RETURNING *`,
       [
         userId,
-        payee_id || null,
-        property_id || null,
-        unit_id || null,
-        lease_id || null,
-        txType,
+        role,
+        paymentType,
         amount,
-        currency,
-        JSON.stringify({ payment_intent_id: null })
+        fakeTxnId,
+        cardLast4 || null,
+        description || null,
+        JSON.stringify(metadata || {}),
       ]
     );
-    localTxId = dbTx.rows[0].id;
 
-    let paymentIntent: any;
-    let paymentSucceeded = false;
-    let successfulCardId = null;
-    let usedFallback = false;
+    res.json({
+      success: true,
+      payment: result.rows[0],
+      transactionId: fakeTxnId,
+    });
+  } catch (e) { next(e); }
+});
 
-    try {
-      if (payment_method_id) {
-        // First try the provided card
-        try {
-          paymentIntent = await stripe.paymentIntents.create({
-            amount: Math.round(amount * 100),
-            currency: 'usd',
-            customer: customerId,
-            payment_method: payment_method_id,
-            off_session: true,
-            confirm: true,
-          });
-          paymentSucceeded = true;
-        } catch (initialErr: any) {
-          console.warn(`[POST /charge] Initial charge failed for ${payment_method_id}:`, initialErr.message);
-          
-          // Fallback logic: get all other cards
-          const paymentMethods = await stripe.paymentMethods.list({ customer: customerId, type: 'card' });
-          const otherCards = paymentMethods.data.filter(pm => pm.id !== payment_method_id);
-          
-          for (const card of otherCards) {
-            try {
-              paymentIntent = await stripe.paymentIntents.create({
-                amount: Math.round(amount * 100),
-                currency: 'usd',
-                customer: customerId,
-                payment_method: card.id,
-                off_session: true,
-                confirm: true,
-              });
-              
-              if (paymentIntent.status === 'succeeded' || paymentIntent.status === 'requires_action') {
-                paymentSucceeded = true;
-                successfulCardId = card.id;
-                usedFallback = true;
-                break;
-              }
-            } catch (fallbackErr) {
-              console.error(`[POST /charge] Fallback failed for card ${card.id}`);
-            }
-          }
-          
-          if (!paymentSucceeded) {
-            // Throw the original error if all fallbacks fail
-            throw initialErr;
-          }
-        }
-        
-        // If fallback succeeded, make it default and notify
-        if (usedFallback && successfulCardId) {
-          await stripe.customers.update(customerId, {
-            invoice_settings: { default_payment_method: successfulCardId },
-          });
-          const { NotificationService } = require('../services/notification.service');
-          await NotificationService.createPaymentFallbackSuccess(userId);
-        }
-
-      } else {
-        // Create a PaymentIntent for the client to confirm with a new card
-        paymentIntent = await stripe.paymentIntents.create({
-          amount: Math.round(amount * 100),
-          currency: 'usd',
-          customer: customerId,
-        });
-      }
-
-      // 2. Update transaction with Stripe PaymentIntent ID and update metadata
-      await query(
-        `UPDATE transactions 
-         SET gateway_transaction_id = $1, 
-             metadata = jsonb_set(metadata, '{payment_intent_id}', to_jsonb($1::text)) 
-         WHERE id = $2`,
-        [paymentIntent.id, localTxId]
-      );
-
-      res.json({
-        status: 'success',
-        transaction_id: paymentIntent.id,
-        client_secret: paymentIntent.client_secret, // if client needs to confirm
-        local_transaction_id: localTxId,
-        used_fallback: usedFallback
-      });
-
-    } catch (stripeError: any) {
-      // If Stripe call fails, update local transaction status to 'failed'
-      if (localTxId) {
-        await query(
-          `UPDATE transactions 
-           SET status = 'failed', 
-               metadata = metadata || $1 
-           WHERE id = $2`,
-          [JSON.stringify({ failure_message: stripeError.message }), localTxId]
-        );
-        const { NotificationService } = require('../services/notification.service');
-        await NotificationService.createPaymentFailedAlert(userId);
-      }
-      throw stripeError;
-    }
-
-  } catch (error) {
-    next(error);
-  }
-};
-
-router.post('/charge', authenticate, chargeHandler);
-router.post('/pay-rent', authenticate, chargeHandler);
-
-// GET /payments/history - Tenant and Landlord view payment history
+// ── 5. GET /payments/history — Get payment history ────────────────────────────
 router.get('/history', authenticate, async (req: AuthRequest, res, next) => {
   try {
     const userId = req.user!.id;
-    const role = req.user!.activeRole;
-    let sql: string;
-    let params: any[];
-    if (role === 'tenant') {
-      sql = `SELECT * FROM transactions WHERE payer_id = $1 ORDER BY created_at DESC`;
-      params = [userId];
-    } else {
-      // Assume landlord or other role receives payments where they are payee
-      sql = `SELECT * FROM transactions WHERE payee_id = $1 ORDER BY created_at DESC`;
-      params = [userId];
-    }
-    const result = await query(sql, params);
+    const result = await query(
+      'SELECT * FROM payments WHERE user_id = $1 ORDER BY created_at DESC',
+      [userId]
+    );
     res.json({ success: true, data: result.rows });
+  } catch (e) { next(e); }
+});
+
+// ── 6. GET /payments/check/:type — Check if user has paid a specific one-time fee
+router.get('/check/:type', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const paymentType = req.params.type;
+    const result = await query(
+      `SELECT COUNT(*) as count FROM payments
+       WHERE user_id = $1 AND payment_type = $2 AND status = 'paid'`,
+      [userId, paymentType]
+    );
+    const hasPaid = parseInt(result.rows[0]?.count || '0') > 0;
+    res.json({ success: true, hasPaid });
+  } catch (e) { next(e); }
+});
+
+// ── Legacy endpoints — kept for compatibility, redirect to fake system ─────────
+// GET /payments/cards — returns saved card as "cards" array for old frontend code
+router.get('/cards', authenticate, async (req: AuthRequest, res, next) => {
+  try {
+    const userId = req.user!.id;
+    const role = req.user!.activeRole || req.user!.roles?.[0] || 'tenant';
+    const result = await query('SELECT * FROM saved_cards WHERE user_id = $1 AND role = $2', [userId, role]);
+    const card = result.rows[0];
+    if (card) {
+      res.json({
+        status: 'success',
+        cards: [{
+          id: card.id,
+          brand: card.card_type,
+          last4: card.card_last4,
+          is_default: true,
+          cardholder_name: card.cardholder_name,
+          exp: card.card_expiry,
+        }]
+      });
+    } else {
+      res.json({ status: 'success', cards: [] });
+    }
   } catch (e) { next(e); }
 });
 

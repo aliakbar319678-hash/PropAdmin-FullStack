@@ -14,14 +14,27 @@ class ChatDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
-  final String _roomId = 'room_1'; // Hardcoded for now as it's not passed
+  late String _roomId;
+  String _otherUserName = 'Chat';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(chatDetailProvider.notifier).loadMessages(_roomId);
-      _initSocket();
+      // Read route arguments — {roomId, name}
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is Map<String, dynamic>) {
+        _roomId = args['roomId']?.toString() ?? '';
+        _otherUserName = args['name']?.toString() ?? 'Chat';
+      } else if (args is String) {
+        _roomId = args;
+      } else {
+        _roomId = '';
+      }
+      if (_roomId.isNotEmpty) {
+        ref.read(chatDetailProvider.notifier).loadMessages(_roomId);
+        _initSocket();
+      }
     });
   }
 
@@ -102,14 +115,21 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen> {
                       SizedBox(width: w * 0.03),
                       Row(
                         children: [
-                          Icon(
-                            Icons.apartment_rounded,
-                            size: w * 0.048,
-                            color: AppColors.primary,
+                          CircleAvatar(
+                            radius: w * 0.022,
+                            backgroundColor: AppColors.primary.withValues(alpha: 0.15),
+                            child: Text(
+                              _otherUserName.isNotEmpty ? _otherUserName[0].toUpperCase() : '?',
+                              style: TextStyle(
+                                fontSize: w * 0.022,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.primary,
+                              ),
+                            ),
                           ),
                           SizedBox(width: w * 0.015),
                           Text(
-                            'T&L',
+                            _otherUserName,
                             style: TextStyle(
                               fontSize: w * 0.046,
                               fontWeight: FontWeight.w700,

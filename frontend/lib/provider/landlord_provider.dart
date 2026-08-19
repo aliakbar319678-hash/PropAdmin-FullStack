@@ -503,90 +503,80 @@ class LandlordNotifier extends StateNotifier<LandlordState> {
     }
   }
 
-  // ── 7. Load tenants from leases dashboard ─────────────────────────────────────
+  // ── 7. Load tenants from leases and applications ─────────────────────────────────────
   Future<void> loadTenants() async {
     state = state.copyWith(isTenantsLoading: true);
     try {
-      // Backend has no /users/tenants endpoint; use GET /users and filter by role
-      final resp = await ApiClient().dio.get('/users');
-      final List<dynamic> rawList = (resp.data['data'] ?? []) as List<dynamic>;
-
-      // Build a map of tenantId → lease for quick lookup
-      final leasesByTenantId = <String, Lease>{};
+      // 1. Get tenants from active leases
+      final tenantsMap = <String, Tenant>{};
       for (final l in state.leases) {
-        if (l.tenantId.isNotEmpty) {
-          leasesByTenantId[l.tenantId] = l;
+        if (l.tenantId.isNotEmpty && l.tenantName.isNotEmpty) {
+          tenantsMap[l.tenantId] = Tenant(
+            id: l.tenantId,
+            name: l.tenantName,
+            unitName: l.unitName,
+            contact: 'N/A',
+            email: '',
+            emergencyContactName: '',
+            emergencyContactPhone: '',
+            memos: const [],
+            balance: 0.0,
+            status: l.status.toLowerCase() == 'overdue' ? 'Late Payment' : 'Active',
+            dateJoined: l.startDate,
+            propertyName: l.propertyName,
+            leaseEndDate: l.endDate,
+            rentAmount: l.rentAmount,
+            avatarUrl: '',
+          );
         }
       }
 
-      final tenants = <Tenant>[];
-      for (final item in rawList) {
-        final m = item as Map<String, dynamic>;
-        final role = (m['role'] ?? '').toString().toLowerCase();
-        // Only include users who are tenants
-        if (!role.contains('tenant')) continue;
-
-        final userId = m['id']?.toString() ?? '';
-        final matchedLease = leasesByTenantId[userId];
-
-        final firstName = m['first_name']?.toString() ?? m['legal_first_name']?.toString() ?? '';
-        final lastName = m['last_name']?.toString() ?? m['legal_last_name']?.toString() ?? '';
-        final displayName = m['display_name']?.toString() ?? '';
-        final fullName = [firstName, lastName].where((s) => s.isNotEmpty).join(' ');
-        final name = fullName.isNotEmpty ? fullName
-            : (displayName.isNotEmpty ? displayName
-            : (m['email']?.toString().split('@').first ?? 'Tenant'));
-
-        // Determine payment status from matched lease
-        String paymentStatus = 'Active';
-        if (matchedLease != null && matchedLease.status.toLowerCase() == 'overdue') {
-          paymentStatus = 'Late Payment';
-        }
-
-        tenants.add(Tenant(
-          id: userId,
-          name: name,
-          unitName: matchedLease?.unitName ?? 'N/A',
-          contact: m['phone']?.toString() ?? '',
-          email: m['email']?.toString() ?? '',
-          emergencyContactName: '',
-          emergencyContactPhone: '',
-          memos: const [],
-          balance: 0.0,
-          status: paymentStatus,
-          dateJoined: matchedLease?.startDate ?? '',
-          propertyName: matchedLease?.propertyName ?? '',
-          leaseEndDate: matchedLease?.endDate ?? '',
-          rentAmount: matchedLease?.rentAmount ?? 0.0,
-          avatarUrl: m['avatar_url']?.toString() ?? '',
-        ));
-      }
-
-      state = state.copyWith(tenants: tenants, isTenantsLoading: false);
-    } catch (e) {
-      debugPrint('[LandlordProvider] loadTenants error: $e. Falling back to active leases.');
-      // Fallback: derive tenants from loaded leases when /users is unreachable
-      final derivedTenants = state.leases
-          .where((l) => l.tenantName.isNotEmpty)
-          .map((l) => Tenant(
-                id: l.tenantId.isNotEmpty ? l.tenantId : l.id,
-                name: l.tenantName,
-                unitName: l.unitName,
+      // 2. Fetch applications to get tenants who applied but don't have leases yet
+      try {
+        final resp = await ApiClient().dio.get(ApiConstants.applications);
+        final List<dynamic> appsList = (resp.data['data'] ?? []) as List<dynamic>;
+        
+        for (final item in appsList) {
+          final m = item as Map<String, dynamic>;
+          final tenantInfo = m['tenant'] as Map<String, dynamic>?;
+          if (tenantInfo != null) {
+            final tenantId = tenantInfo['id']?.toString() ?? '';
+            final tenantName = tenantInfo['display_name']?.toString() ?? 'Applicant';
+            final tenantEmail = tenantInfo['email']?.toString() ?? '';
+            
+            // If we don't already have this tenant from leases, add them as 'Pending Applicant'
+            if (tenantId.isNotEmpty && !tenantsMap.containsKey(tenantId)) {
+              tenantsMap[tenantId] = Tenant(
+                id: tenantId,
+                name: tenantName,
+                unitName: m['unit_number']?.toString() ?? 'N/A',
                 contact: 'N/A',
-                email: '',
+                email: tenantEmail,
                 emergencyContactName: '',
                 emergencyContactPhone: '',
                 memos: const [],
                 balance: 0.0,
-                status: l.status.toLowerCase() == 'active' ? 'Active' : l.status,
-                dateJoined: l.startDate,
-                propertyName: l.propertyName,
-                leaseEndDate: l.endDate,
-                rentAmount: l.rentAmount,
+                status: 'Applicant',
+                dateJoined: m['created_at']?.toString() ?? '',
+                propertyName: m['property_name']?.toString() ?? '',
+                leaseEndDate: '',
+                rentAmount: double.tryParse(m['rent_amount']?.toString() ?? '0') ?? 0.0,
                 avatarUrl: '',
-              ))
-          .toList();
-      state = state.copyWith(tenants: derivedTenants, isTenantsLoading: false);
+              );
+            }
+          }
+        }
+      } catch (e) {
+        debugPrint('[LandlordProvider] Failed to fetch applications for tenant list: $e');
+      }
+
+      final tenants = tenantsMap.values.toList();
+      // Sort: Active first, then Applicant
+      tenants.sort((a, b) => a.status.compareTo(b.status));
+      state = state.copyWith(tenants: tenants, isTenantsLoading: false);
+    } catch (e) {
+      debugPrint('[LandlordProvider] loadTenants error: $e');
+      state = state.copyWith(isTenantsLoading: false);
     }
   }
 

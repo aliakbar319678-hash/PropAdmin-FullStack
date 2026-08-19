@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tenant_and_landlord_application/core/api_client.dart';
+import 'package:tenant_and_landlord_application/core/api_constants.dart';
 import 'package:tenant_and_landlord_application/core/router/app_navigator.dart';
 import 'package:tenant_and_landlord_application/core/router/app_routes.dart';
 import 'package:tenant_and_landlord_application/provider/home_dashboard_provider.dart';
@@ -10,11 +11,11 @@ import 'package:tenant_and_landlord_application/widgets/common/tl_card.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_property_card.dart';
 import 'package:tenant_and_landlord_application/widgets/common/tl_section_header.dart';
 
-class HomeDashboardScreen extends StatelessWidget {
+class HomeDashboardScreen extends ConsumerWidget {
   const HomeDashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final size = MediaQuery.of(context).size;
     final w = size.width;
     final h = size.height;
@@ -32,7 +33,7 @@ class HomeDashboardScreen extends StatelessWidget {
               child: RefreshIndicator(
                 color: AppColors.primary,
                 onRefresh: () async {
-                  // Consumer-independent refresh
+                  await ref.read(homeDashboardProvider.notifier).loadDashboardData();
                 },
                 child: SingleChildScrollView(
                   physics: const AlwaysScrollableScrollPhysics(),
@@ -65,19 +66,10 @@ class HomeDashboardScreen extends StatelessWidget {
                               title: 'Featured Listings',
                               subtitle: 'Curated properties based on your preference',
                               actionLabel: 'View all',
-                              onAction: () => AppNavigator.pushReplacementNamed(context, AppRoutes.search),
+                              onAction: () => AppNavigator.pushNamed(context, AppRoutes.tenantBrowseProperties),
                             ),
                             SizedBox(height: h * 0.015),
                             const _FeaturedListingsSection(),
-                            SizedBox(height: h * 0.03),
-
-                            // ── Saved Properties ──────────────────────
-                            const TLSectionHeader(
-                              title: 'Saved Properties',
-                              subtitle: 'Keep track of homes you like',
-                            ),
-                            SizedBox(height: h * 0.015),
-                            const _SavedPropertiesList(),
                             SizedBox(height: h * 0.02),
                           ],
                         ),
@@ -148,6 +140,15 @@ class _HomeTopAppBar extends ConsumerWidget {
           const Spacer(),
           IconButton(
             icon: Icon(
+              Icons.assignment_outlined,
+              size: w * 0.065,
+              color: AppColors.primary,
+            ),
+            tooltip: 'My Applications',
+            onPressed: () => AppNavigator.pushNamed(context, AppRoutes.tenantApplications),
+          ),
+          IconButton(
+            icon: Icon(
               Icons.notifications_outlined,
               size: w * 0.065,
               color: AppColors.textPrimary,
@@ -207,7 +208,7 @@ class _SearchAndFilterSection extends ConsumerWidget {
       child: Column(
         children: [
           GestureDetector(
-            onTap: () => AppNavigator.pushNamed(context, AppRoutes.search),
+            onTap: () => AppNavigator.pushNamed(context, AppRoutes.tenantBrowseProperties),
             child: Container(
               height: h * 0.058,
               decoration: BoxDecoration(
@@ -340,7 +341,7 @@ class _ActiveLeaseSection extends ConsumerWidget {
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton(
-                    onPressed: () => AppNavigator.pushReplacementNamed(context, AppRoutes.search),
+                    onPressed: () => AppNavigator.pushNamed(context, AppRoutes.tenantBrowseProperties),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       padding: EdgeInsets.symmetric(vertical: h * 0.015),
@@ -473,145 +474,50 @@ class _RecentActivitySection extends ConsumerWidget {
 }
 
 // ── Featured Listings Section ────────────────────────────────────────────────
-class _FeaturedListingsSection extends StatelessWidget {
+class _FeaturedListingsSection extends ConsumerWidget {
   const _FeaturedListingsSection();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final size = MediaQuery.of(context).size;
     final h = size.height;
+    final dashboardState = ref.watch(homeDashboardProvider);
+
+    if (dashboardState.isLoadingProperties) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (dashboardState.featuredProperties.isEmpty) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(16.0),
+          child: Text('No properties available.', style: TextStyle(color: AppColors.textSecondary)),
+        ),
+      );
+    }
 
     return Column(
-      children: [
-        TLPropertyCard(
-          imageUrl: 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80',
-          title: 'Skyline Vista Residence',
-          price: '\$4,500/mo',
-          address: '1200 Broadway, New York, NY',
-          beds: 3,
-          baths: 2,
-          sqft: 1450,
-          status: 'Active',
-          onTap: () => AppNavigator.toPropertyDetails(context),
-        ),
-        SizedBox(height: h * 0.018),
-        TLPropertyCard(
-          imageUrl: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=80',
-          title: 'The Brickwork Lofts',
-          price: '\$2,800/mo',
-          address: 'Brooklyn, NY',
-          beds: 1,
-          baths: 1,
-          sqft: 780,
-          status: 'Active',
-          onTap: () => AppNavigator.toPropertyDetails(context),
-        ),
-      ],
-    );
-  }
-}
+      children: dashboardState.featuredProperties.take(5).map((p) {
+        final imgUrl = ApiConstants.getImageUrl(p['images']);
+        
+        final parts = [p['address_line1']?.toString() ?? '', p['city']?.toString() ?? ''].where((s) => s.isNotEmpty).toList();
+        final addr = parts.isNotEmpty ? parts.join(', ') : 'Location unavailable';
 
-// ── Saved Properties List ────────────────────────────────────────────────────
-class _SavedPropertiesList extends StatelessWidget {
-  const _SavedPropertiesList();
-
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-    final w = size.width;
-    final h = size.height;
-
-    final savedItems = [
-      (
-        'https://images.unsplash.com/photo-1484154218962-a197022b5858?w=200&q=80',
-        'Cozy Studio Central',
-        '\$2,100/mo',
-        '1 Beds',
-        '1 Baths',
-      ),
-      (
-        'https://images.unsplash.com/photo-1416331108676-a22ccb276e35?w=200&q=80',
-        'Garden View Manor',
-        '\$3,400/mo',
-        '2 Beds',
-        '2 Baths',
-      ),
-      (
-        'https://images.unsplash.com/photo-1486325212027-8081e485255e?w=200&q=80',
-        'The Glass House',
-        '\$5,200/mo',
-        '3 Beds',
-        '3 Baths',
-      ),
-    ];
-
-    return Column(
-      children: savedItems.map((p) {
-        return TLCard(
-          margin: EdgeInsets.only(bottom: h * 0.012),
-          padding: EdgeInsets.zero,
-          onTap: () => AppNavigator.toPropertyDetails(context),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(16),
-                  bottomLeft: Radius.circular(16),
-                ),
-                child: Image.network(
-                  p.$1,
-                  width: w * 0.25,
-                  height: w * 0.22,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => Container(
-                    width: w * 0.25,
-                    height: w * 0.22,
-                    color: AppColors.inputBg,
-                  ),
-                ),
-              ),
-              SizedBox(width: w * 0.03),
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: w * 0.03),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        p.$2,
-                        style: TextStyle(
-                          fontSize: w * 0.036,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        p.$3,
-                        style: TextStyle(
-                          fontSize: w * 0.033,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.secondary,
-                        ),
-                      ),
-                      const SizedBox(height: 5),
-                      Row(
-                        children: [
-                          Icon(Icons.bed_outlined, size: w * 0.035, color: AppColors.textHint),
-                          const SizedBox(width: 3),
-                          Text(p.$4, style: TextStyle(fontSize: w * 0.03, color: AppColors.textSecondary)),
-                          SizedBox(width: w * 0.04),
-                          Icon(Icons.bathtub_outlined, size: w * 0.035, color: AppColors.textHint),
-                          const SizedBox(width: 3),
-                          Text(p.$5, style: TextStyle(fontSize: w * 0.03, color: AppColors.textSecondary)),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+        return Column(
+          children: [
+            TLPropertyCard(
+              imageUrl: imgUrl.isNotEmpty ? imgUrl : 'https://images.unsplash.com/photo-1545324418-cc1a3fa10c00?w=800&q=80',
+              title: p['name']?.toString() ?? 'Property',
+              price: p['rent_amount'] != null ? '\$${p['rent_amount']}/mo' : (p['price'] != null ? '\$${p['price']}/mo' : 'Price on request'),
+              address: addr,
+              beds: int.tryParse(p['bedrooms']?.toString() ?? '0') ?? 0,
+              baths: int.tryParse(p['bathrooms']?.toString() ?? '0') ?? 0,
+              sqft: double.tryParse(p['square_feet']?.toString() ?? '0') ?? 0.0,
+              status: p['status']?.toString() ?? 'Available',
+              onTap: () => AppNavigator.pushNamed(context, AppRoutes.propertyDetails, arguments: p),
+            ),
+            SizedBox(height: h * 0.018),
+          ],
         );
       }).toList(),
     );
